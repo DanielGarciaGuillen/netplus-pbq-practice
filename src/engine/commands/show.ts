@@ -1,4 +1,4 @@
-import type { ConfigSnapshot, DeviceState } from "../types";
+import type { ConfigSnapshot, DeviceState, InterfaceState } from "../types";
 import { formatVlanList } from "../vlanList";
 
 function portsInVlan(config: ConfigSnapshot, vlanId: number): string[] {
@@ -37,10 +37,19 @@ export function showMacAddressTable(device: DeviceState): string[] {
   return lines;
 }
 
+/** Combines admin state (shutdown) with live oper state (err-disable, physical fault) for display. */
+function displayStatus(device: DeviceState, iface: InterfaceState): string {
+  const oper = device.operStatus[iface.name];
+  if (oper?.errDisabled) return "err-disabled";
+  if (iface.shutdown) return "disabled";
+  if (oper?.physicalFault === "no-cable") return "notconnect";
+  return "connected";
+}
+
 export function showInterfacesStatus(device: DeviceState): string[] {
   const lines = ["Port      Name                 Status       Vlan       Duplex  Speed Type"];
   for (const iface of Object.values(device.running.interfaces)) {
-    const status = iface.shutdown ? "disabled" : "connected";
+    const status = displayStatus(device, iface);
     const vlanCol = iface.mode === "trunk" ? "trunk" : String(iface.accessVlan);
     lines.push(
       `${iface.name.padEnd(10)}${"".padEnd(21)}${status.padEnd(13)}${vlanCol.padEnd(11)}auto    auto  10/100/1000BaseTX`,
@@ -90,8 +99,9 @@ export function showIpInterfaceBrief(device: DeviceState): string[] {
   ];
   for (const iface of Object.values(device.running.interfaces)) {
     const status = iface.shutdown ? "administratively down" : "up";
+    const address = iface.ipAddress?.address ?? "unassigned";
     lines.push(
-      `${iface.name.padEnd(23)}${"unassigned".padEnd(16)}YES unset  ${status.padEnd(22)}${
+      `${iface.name.padEnd(23)}${address.padEnd(16)}YES unset  ${status.padEnd(22)}${
         iface.shutdown ? "down" : "up"
       }`,
     );
@@ -99,8 +109,69 @@ export function showIpInterfaceBrief(device: DeviceState): string[] {
   return lines;
 }
 
+export function showIpRoute(device: DeviceState): string[] {
+  const lines: string[] = [];
+  const defaultRoute = device.running.routes.find(
+    (r) => r.network === "0.0.0.0" && r.mask === "0.0.0.0",
+  );
+  lines.push(
+    defaultRoute
+      ? `Gateway of last resort is ${defaultRoute.nextHop} to network 0.0.0.0`
+      : "Gateway of last resort is not set",
+    "",
+  );
+  for (const route of device.running.routes) {
+    const isDefault = route.network === "0.0.0.0" && route.mask === "0.0.0.0";
+    lines.push(
+      `S${isDefault ? "*" : " "}    ${route.network}/${route.mask} [1/0] via ${route.nextHop}`,
+    );
+  }
+  for (const iface of Object.values(device.running.interfaces)) {
+    if (iface.ipAddress) {
+      lines.push(
+        `C    ${iface.ipAddress.address}/${iface.ipAddress.mask} is directly connected, ${iface.name}`,
+      );
+    }
+  }
+  return lines;
+}
+
+export function showIpDhcpPool(device: DeviceState): string[] {
+  const names = Object.keys(device.running.dhcpPools);
+  if (names.length === 0) return ["No DHCP pools configured."];
+  const lines: string[] = [];
+  for (const name of names) {
+    const pool = device.running.dhcpPools[name];
+    lines.push(
+      `Pool ${name} :`,
+      ` Network: ${pool.network ? `${pool.network.address} ${pool.network.mask}` : "not set"}`,
+      ` Default router: ${pool.defaultRouter ?? "not set"}`,
+      ` DNS server: ${pool.dnsServer ?? "not set"}`,
+    );
+  }
+  return lines;
+}
+
+export function showAccessLists(device: DeviceState): string[] {
+  const names = Object.keys(device.running.acls);
+  if (names.length === 0) return ["No access lists configured."];
+  const lines: string[] = [];
+  for (const name of names) {
+    lines.push(`Extended IP access list ${name}`);
+    for (const rule of device.running.acls[name]) {
+      lines.push(`    ${rule.seq} ${rule.action} ${rule.matchText}`);
+    }
+  }
+  return lines;
+}
+
 function renderInterfaceBlock(iface: ConfigSnapshot["interfaces"][string]): string[] {
   const lines = [`interface ${iface.name}`];
+  if (iface.ipAddress) {
+    lines.push(` ip address ${iface.ipAddress.address} ${iface.ipAddress.mask}`);
+  }
+  if (iface.natInside) lines.push(" ip nat inside");
+  if (iface.natOutside) lines.push(" ip nat outside");
   if (iface.mode === "trunk") {
     lines.push(
       " switchport trunk encapsulation dot1q",
@@ -108,7 +179,7 @@ function renderInterfaceBlock(iface: ConfigSnapshot["interfaces"][string]): stri
       ` switchport trunk allowed vlan ${formatVlanList(iface.trunkAllowedVlans)}`,
       " switchport mode trunk",
     );
-  } else {
+  } else if (!iface.ipAddress) {
     lines.push(" switchport mode access", ` switchport access vlan ${iface.accessVlan}`);
   }
   if (iface.shutdown) lines.push(" shutdown");
@@ -121,9 +192,25 @@ export function showRunningConfig(device: DeviceState): string[] {
   for (const vlan of config.vlans) {
     lines.push(`vlan ${vlan.id}`, ` name ${vlan.name}`);
   }
+  for (const range of config.dhcpExcluded) {
+    lines.push(`ip dhcp excluded-address ${range.start} ${range.end}`);
+  }
+  for (const [name, pool] of Object.entries(config.dhcpPools)) {
+    lines.push(`ip dhcp pool ${name}`);
+    if (pool.network) lines.push(` network ${pool.network.address} ${pool.network.mask}`);
+    if (pool.defaultRouter) lines.push(` default-router ${pool.defaultRouter}`);
+    if (pool.dnsServer) lines.push(` dns-server ${pool.dnsServer}`);
+  }
   lines.push("!");
   for (const iface of Object.values(config.interfaces)) {
     lines.push(...renderInterfaceBlock(iface), "!");
+  }
+  for (const route of config.routes) {
+    lines.push(`ip route ${route.network} ${route.mask} ${route.nextHop}`);
+  }
+  for (const [name, rules] of Object.entries(config.acls)) {
+    lines.push(`ip access-list extended ${name}`);
+    for (const rule of rules) lines.push(` ${rule.seq} ${rule.action} ${rule.matchText}`);
   }
   lines.push("end");
   return lines;
