@@ -83,7 +83,17 @@ export function useScenarioSession(scenario: Scenario, grade: GradeFn) {
       const { device: nextDevice, output } = applyCommand(device, line);
       const newLines: TranscriptLine[] = [
         { kind: "input", text: `${promptText} ${line}` },
-        ...output.map((o) => ({ kind: o.kind, text: o.text })),
+        ...output.flatMap((o) =>
+          o.caretOffset === undefined
+            ? [{ kind: o.kind, text: o.text }]
+            : [
+                {
+                  kind: "error" as const,
+                  text: " ".repeat(promptText.length + 1 + o.caretOffset) + "^",
+                },
+                { kind: o.kind, text: o.text },
+              ],
+        ),
       ];
       return {
         ...prev,

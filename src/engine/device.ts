@@ -6,6 +6,7 @@ import {
   showIpDhcpPool,
   showIpInterfaceBrief,
   showIpRoute,
+  showInterfaceDetail,
   showInterfacesStatus,
   showInterfacesTrunk,
   showInterfaceSwitchport,
@@ -15,7 +16,7 @@ import {
   showStandby,
   showVlanBrief,
 } from "./commands/show";
-import { formatVlanList, parseVlanList } from "./vlanList";
+import { parseVlanList } from "./vlanList";
 import {
   ERR_INCOMPLETE_COMMAND,
   ERR_INVALID_INPUT,
@@ -133,6 +134,10 @@ function out(text: string): OutputLine {
 function err(text: string): OutputLine {
   return { kind: "error", text };
 }
+/** Invalid-input error where the very first token of the line is the unrecognized one. */
+function errInvalidAtStart(): OutputLine {
+  return { kind: "error", text: ERR_INVALID_INPUT, caretOffset: 0 };
+}
 
 function withRunning(device: DeviceState, running: ConfigSnapshot): DeviceState {
   return { ...device, running };
@@ -224,7 +229,7 @@ function dispatchUserExec(device: DeviceState, tokens: string[]): CommandResult 
   if (cmd && abbrevMatches(cmd, "enable")) {
     return { device: { ...device, mode: "priv-exec" }, output: [] };
   }
-  return { device, output: [err(ERR_INVALID_INPUT)] };
+  return { device, output: [errInvalidAtStart()] };
 }
 
 function dispatchPrivExec(device: DeviceState, tokens: string[]): CommandResult {
@@ -281,7 +286,7 @@ function dispatchPrivExec(device: DeviceState, tokens: string[]): CommandResult 
     return { device, output: dispatchShow(device, rest) };
   }
 
-  return { device, output: [err(ERR_INVALID_INPUT)] };
+  return { device, output: [errInvalidAtStart()] };
 }
 
 function dispatchShow(device: DeviceState, args: string[]): OutputLine[] {
@@ -303,11 +308,17 @@ function dispatchShow(device: DeviceState, args: string[]): OutputLine[] {
     if (b) {
       const canonical = canonicalizeInterfaceName(b);
       if (!canonical) return [err(ERR_INVALID_INPUT)];
-      if (c && abbrevMatches(c, "switchport"))
+      if (c && abbrevMatches(c, "switchport")) {
         return showInterfaceSwitchport(device, canonical).map(out);
-      return showInterfaceSwitchport(device, canonical).map(out);
+      }
+      // "show interfaces <name>" with no keyword shows line/protocol status, not switchport info.
+      return showInterfaceDetail(device, canonical).map(out);
     }
-    return [err(ERR_INCOMPLETE_COMMAND)];
+    // Bare "show interfaces" dumps every interface's detail, one after another.
+    const lines = Object.keys(device.running.interfaces).flatMap((name) =>
+      showInterfaceDetail(device, name),
+    );
+    return lines.map(out);
   }
   if (abbrevMatches(a, "running-config")) {
     return showRunningConfig(device).map(out);
@@ -476,7 +487,7 @@ function dispatchGlobalConfig(device: DeviceState, tokens: string[]): CommandRes
     return { device, output: [] };
   }
 
-  return { device, output: [err(ERR_INVALID_INPUT)] };
+  return { device, output: [errInvalidAtStart()] };
 }
 
 function dispatchInterfaceConfig(device: DeviceState, tokens: string[]): CommandResult {
@@ -603,14 +614,36 @@ function dispatchInterfaceConfig(device: DeviceState, tokens: string[]): Command
       }
       if (trunkSub && abbrevMatches(trunkSub, "allowed")) {
         if (trunkRest[0] && abbrevMatches(trunkRest[0], "vlan") && trunkRest[1]) {
-          const spec = trunkRest.slice(1).join(" ");
+          // Real IOS: "... allowed vlan 10,20" replaces the list; "add"/"remove"/"except"
+          // modify the existing list instead of replacing it outright.
+          const [modifier, ...modifierRest] = trunkRest.slice(1);
+          const op = abbrevMatches(modifier, "add")
+            ? "add"
+            : abbrevMatches(modifier, "remove")
+              ? "remove"
+              : abbrevMatches(modifier, "except")
+                ? "except"
+                : "replace";
+          const specTokens = op === "replace" ? trunkRest.slice(1) : modifierRest;
+          const spec = specTokens.join(" ");
           const vlans = parseVlanList(spec);
           return {
-            device: updateActiveInterfaces(device, (iface) => ({
-              ...iface,
-              trunkAllowedVlans: vlans,
-            })),
-            output: [out(`Configured allowed VLANs: ${formatVlanList(vlans)}`)],
+            device: updateActiveInterfaces(device, (iface) => {
+              let next: number[];
+              if (op === "add") next = [...iface.trunkAllowedVlans, ...vlans];
+              else if (op === "remove")
+                next = iface.trunkAllowedVlans.filter((v) => !vlans.includes(v));
+              else if (op === "except")
+                next = Array.from({ length: 4094 }, (_, i) => i + 1).filter(
+                  (v) => !vlans.includes(v),
+                );
+              else next = vlans;
+              return {
+                ...iface,
+                trunkAllowedVlans: Array.from(new Set(next)).sort((a, b) => a - b),
+              };
+            }),
+            output: [],
           };
         }
         return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
@@ -691,7 +724,7 @@ function dispatchInterfaceConfig(device: DeviceState, tokens: string[]): Command
     return { device, output: [] };
   }
 
-  return { device, output: [err(ERR_INVALID_INPUT)] };
+  return { device, output: [errInvalidAtStart()] };
 }
 
 function dispatchDhcpPoolConfig(device: DeviceState, tokens: string[]): CommandResult {
@@ -734,7 +767,7 @@ function dispatchDhcpPoolConfig(device: DeviceState, tokens: string[]): CommandR
     return { device: withRunning(device, { ...device.running, dhcpPools }), output: [] };
   }
 
-  return { device, output: [err(ERR_INVALID_INPUT)] };
+  return { device, output: [errInvalidAtStart()] };
 }
 
 function dispatchAclConfig(device: DeviceState, tokens: string[]): CommandResult {
@@ -764,7 +797,7 @@ function dispatchAclConfig(device: DeviceState, tokens: string[]): CommandResult
   }
 
   const seq = Number(first);
-  if (!Number.isInteger(seq)) return { device, output: [err(ERR_INVALID_INPUT)] };
+  if (!Number.isInteger(seq)) return { device, output: [errInvalidAtStart()] };
   const [verb, ...matchTokens] = rest;
   if (!verb || (!abbrevMatches(verb, "permit") && !abbrevMatches(verb, "deny"))) {
     return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
