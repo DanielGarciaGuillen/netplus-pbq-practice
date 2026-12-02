@@ -48,6 +48,9 @@ function ScenarioView({ scenario, grade }: ScenarioEntry) {
           scenario={scenario}
           hintsRevealed={session.hintsRevealed}
           onShowHint={session.revealNextHint}
+          facts={session.facts}
+          onSetFact={session.setFact}
+          onRunPhysicalAction={session.runPhysicalAction}
         />
 
         <div className="flex min-h-[320px] flex-col gap-3">

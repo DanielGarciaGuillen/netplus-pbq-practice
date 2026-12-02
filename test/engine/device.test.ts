@@ -159,3 +159,21 @@ describe("interface range", () => {
     expect(device.running.interfaces["GigabitEthernet1/0/2"].mode).toBe("trunk");
   });
 });
+
+describe("hopping between interfaces without exiting first", () => {
+  it("lets 'interface X' switch context directly from inside another interface's config", ({
+    expect,
+  }) => {
+    expect.assertions(2);
+    const device = run(freshDevice(), [
+      "enable",
+      "conf t",
+      "interface gi1/0/1",
+      "shutdown",
+      "interface gi1/0/2",
+      "shutdown",
+    ]);
+    expect(device.running.interfaces["GigabitEthernet1/0/1"].shutdown).toBe(true);
+    expect(device.running.interfaces["GigabitEthernet1/0/2"].shutdown).toBe(true);
+  });
+});

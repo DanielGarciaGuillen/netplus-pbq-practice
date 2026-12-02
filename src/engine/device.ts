@@ -2,7 +2,10 @@ import { parseInterfaceRangeSpec } from "./interfaceRange";
 import { canonicalizeInterfaceName } from "./modes";
 import { abbrevMatches, tokenize } from "./parser";
 import {
+  showAccessLists,
+  showIpDhcpPool,
   showIpInterfaceBrief,
+  showIpRoute,
   showInterfacesStatus,
   showInterfacesTrunk,
   showInterfaceSwitchport,
@@ -14,12 +17,15 @@ import { formatVlanList, parseVlanList } from "./vlanList";
 import {
   ERR_INCOMPLETE_COMMAND,
   ERR_INVALID_INPUT,
+  type AclRule,
   type CommandResult,
   type ConfigSnapshot,
   type DeviceState,
+  type InterfaceOperStatus,
   type InterfaceState,
   type MacTableEntry,
   type OutputLine,
+  type Route,
 } from "./types";
 
 export interface DeviceInit {
@@ -27,7 +33,19 @@ export interface DeviceInit {
   interfaces: InterfaceState[];
   vlans?: ConfigSnapshot["vlans"];
   macTable?: MacTableEntry[];
+  routes?: Route[];
+  dhcpPools?: ConfigSnapshot["dhcpPools"];
+  dhcpExcluded?: ConfigSnapshot["dhcpExcluded"];
+  acls?: ConfigSnapshot["acls"];
+  /** Initial live port-security/physical state, keyed by canonical interface name. */
+  operStatus?: Record<string, Partial<InterfaceOperStatus>>;
 }
+
+const DEFAULT_OPER_STATUS: InterfaceOperStatus = {
+  errDisabled: false,
+  physicalFault: "none",
+  portSecurityCauseCleared: true,
+};
 
 function cloneConfig(config: ConfigSnapshot): ConfigSnapshot {
   return {
@@ -36,24 +54,71 @@ function cloneConfig(config: ConfigSnapshot): ConfigSnapshot {
     interfaces: Object.fromEntries(
       Object.entries(config.interfaces).map(([name, iface]) => [
         name,
-        { ...iface, trunkAllowedVlans: [...iface.trunkAllowedVlans] },
+        {
+          ...iface,
+          trunkAllowedVlans: [...iface.trunkAllowedVlans],
+          ipAddress: iface.ipAddress ? { ...iface.ipAddress } : undefined,
+        },
       ]),
+    ),
+    routes: config.routes.map((r) => ({ ...r })),
+    dhcpPools: Object.fromEntries(
+      Object.entries(config.dhcpPools).map(([name, pool]) => [
+        name,
+        { ...pool, network: pool.network ? { ...pool.network } : undefined },
+      ]),
+    ),
+    dhcpExcluded: config.dhcpExcluded.map((r) => ({ ...r })),
+    acls: Object.fromEntries(
+      Object.entries(config.acls).map(([name, rules]) => [name, rules.map((r) => ({ ...r }))]),
     ),
   };
 }
 
 export function createDevice(init: DeviceInit): DeviceState {
   const interfaces = Object.fromEntries(init.interfaces.map((iface) => [iface.name, iface]));
-  const config: ConfigSnapshot = { hostname: init.hostname, vlans: init.vlans ?? [], interfaces };
+  const config: ConfigSnapshot = {
+    hostname: init.hostname,
+    vlans: init.vlans ?? [],
+    interfaces,
+    routes: init.routes ?? [],
+    dhcpPools: init.dhcpPools ?? {},
+    dhcpExcluded: init.dhcpExcluded ?? [],
+    acls: init.acls ?? {},
+  };
+  const operStatus = Object.fromEntries(
+    init.interfaces.map((iface) => [
+      iface.name,
+      { ...DEFAULT_OPER_STATUS, ...init.operStatus?.[iface.name] },
+    ]),
+  );
   return {
     hostname: init.hostname,
     mode: "user-exec",
     activeInterfaces: [],
+    activeDhcpPool: null,
+    activeAcl: null,
     running: cloneConfig(config),
     startup: cloneConfig(config),
     macTable: init.macTable ?? [],
+    operStatus,
     history: [],
   };
+}
+
+/** Applies a non-CLI, physical-world fix (reconnecting a cable, removing a rogue device, etc.). */
+export function applyPhysicalAction(
+  device: DeviceState,
+  interfaceName: string,
+  effect: "clear-physical-fault" | "clear-port-security-cause",
+): DeviceState {
+  const current = device.operStatus[interfaceName];
+  if (!current) return device;
+  const updated: InterfaceOperStatus =
+    effect === "clear-physical-fault"
+      ? { ...current, physicalFault: "none" }
+      : { ...current, portSecurityCauseCleared: true };
+  return { ...device, operStatus: { ...device.operStatus, [interfaceName]: updated } };
 }
 
 function out(text: string): OutputLine {
@@ -77,6 +142,24 @@ function updateActiveInterfaces(
     if (iface) interfaces[name] = fn(iface);
   }
   return withRunning(device, { ...device.running, interfaces });
+}
+
+/** `no shutdown` on an err-disabled port stays err-disabled until the real-world cause is cleared. */
+function applyShutdown(device: DeviceState, negate: boolean): DeviceState {
+  const interfaces = { ...device.running.interfaces };
+  const operStatus = { ...device.operStatus };
+  for (const name of device.activeInterfaces) {
+    const iface = interfaces[name];
+    if (!iface) continue;
+    interfaces[name] = { ...iface, shutdown: !negate };
+    if (negate) {
+      const status = operStatus[name];
+      if (status?.errDisabled && status.portSecurityCauseCleared) {
+        operStatus[name] = { ...status, errDisabled: false };
+      }
+    }
+  }
+  return { ...device, running: { ...device.running, interfaces }, operStatus };
 }
 
 /** Applies one line of input to a device. Pure: returns a new device + the output produced. */
@@ -103,9 +186,13 @@ function helpText(device: DeviceState): string {
     case "priv-exec":
       return "Exec commands:\n  configure  Enter configuration mode\n  show       Show running system information\n  copy       Copy configuration or image\n  write      Write running configuration to memory";
     case "global-config":
-      return "Configure commands:\n  interface  Select an interface to configure\n  exit       Exit from configure mode\n  end        End configuration session";
+      return "Configure commands:\n  interface  Select an interface to configure\n  ip route   Add a static route\n  ip dhcp    DHCP server configuration\n  ip access-list  Named access list configuration\n  exit       Exit from configure mode\n  end        End configuration session";
     case "interface-config":
-      return "Interface configuration commands:\n  switchport  Set switching mode characteristics\n  shutdown    Shutdown the selected interface\n  exit        Exit from interface configuration mode";
+      return "Interface configuration commands:\n  switchport  Set switching mode characteristics\n  ip address  Set the interface IP address\n  shutdown    Shutdown the selected interface\n  exit        Exit from interface configuration mode";
+    case "dhcp-pool-config":
+      return "DHCP pool configuration commands:\n  network         Network number and mask for this pool\n  default-router  Default router for this pool\n  dns-server      DNS server for this pool\n  exit            Exit from DHCP pool configuration mode";
+    case "acl-config":
+      return "Access-list configuration commands:\n  <seq> permit|deny ...  Add or replace a rule at that sequence number\n  no <seq>               Remove a rule\n  exit                   Exit from access-list configuration mode";
   }
 }
 
@@ -119,6 +206,10 @@ function dispatch(device: DeviceState, tokens: string[]): CommandResult {
       return dispatchGlobalConfig(device, tokens);
     case "interface-config":
       return dispatchInterfaceConfig(device, tokens);
+    case "dhcp-pool-config":
+      return dispatchDhcpPoolConfig(device, tokens);
+    case "acl-config":
+      return dispatchAclConfig(device, tokens);
   }
 }
 
@@ -215,53 +306,131 @@ function dispatchShow(device: DeviceState, args: string[]): OutputLine[] {
   if (abbrevMatches(a, "running-config")) {
     return showRunningConfig(device).map(out);
   }
-  if (
-    abbrevMatches(a, "ip") &&
-    b &&
-    abbrevMatches(b, "interface") &&
-    c &&
-    abbrevMatches(c, "brief")
-  ) {
-    return showIpInterfaceBrief(device).map(out);
+  if (abbrevMatches(a, "access-lists") || abbrevMatches(a, "access-list")) {
+    return showAccessLists(device).map(out);
+  }
+  if (abbrevMatches(a, "ip") && b) {
+    if (abbrevMatches(b, "interface") && c && abbrevMatches(c, "brief")) {
+      return showIpInterfaceBrief(device).map(out);
+    }
+    if (abbrevMatches(b, "route")) {
+      return showIpRoute(device).map(out);
+    }
+    if (abbrevMatches(b, "dhcp") && c && abbrevMatches(c, "pool")) {
+      return showIpDhcpPool(device).map(out);
+    }
   }
   return [err(ERR_INVALID_INPUT)];
 }
 
-function dispatchGlobalConfig(device: DeviceState, tokens: string[]): CommandResult {
-  const [cmd, ...rest] = tokens;
-  if (!cmd) return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
-
-  if (abbrevMatches(cmd, "interface")) {
-    if (rest[0] && abbrevMatches(rest[0], "range")) {
-      const spec = rest.slice(1).join(" ");
-      const names = parseInterfaceRangeSpec(spec).filter(
-        (name) => name in device.running.interfaces,
-      );
-      if (names.length === 0) return { device, output: [err(ERR_INVALID_INPUT)] };
-      return {
-        device: { ...device, mode: "interface-config", activeInterfaces: names },
-        output: [],
-      };
-    }
-    const canonical = rest[0] ? canonicalizeInterfaceName(rest[0]) : null;
-    if (!canonical || !(canonical in device.running.interfaces)) {
-      return { device, output: [err(ERR_INVALID_INPUT)] };
-    }
+/** "interface <name>" / "interface range ..." — valid from global config AND from inside
+ * another interface's config mode (real IOS lets you hop interfaces without exiting first). */
+function enterInterfaceCommand(device: DeviceState, rest: string[]): CommandResult {
+  if (rest[0] && abbrevMatches(rest[0], "range")) {
+    const spec = rest.slice(1).join(" ");
+    const names = parseInterfaceRangeSpec(spec).filter((name) => name in device.running.interfaces);
+    if (names.length === 0) return { device, output: [err(ERR_INVALID_INPUT)] };
     return {
-      device: { ...device, mode: "interface-config", activeInterfaces: [canonical] },
+      device: { ...device, mode: "interface-config", activeInterfaces: names },
       output: [],
     };
   }
+  const canonical = rest[0] ? canonicalizeInterfaceName(rest[0]) : null;
+  if (!canonical || !(canonical in device.running.interfaces)) {
+    return { device, output: [err(ERR_INVALID_INPUT)] };
+  }
+  return {
+    device: { ...device, mode: "interface-config", activeInterfaces: [canonical] },
+    output: [],
+  };
+}
 
-  if (abbrevMatches(cmd, "exit")) {
+function dispatchGlobalConfig(device: DeviceState, tokens: string[]): CommandResult {
+  const negate = tokens[0] === "no";
+  const effective = negate ? tokens.slice(1) : tokens;
+  const [cmd, ...rest] = effective;
+  if (!cmd) return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+
+  if (!negate && abbrevMatches(cmd, "interface")) {
+    return enterInterfaceCommand(device, rest);
+  }
+
+  if (!negate && abbrevMatches(cmd, "exit")) {
     return { device: { ...device, mode: "priv-exec" }, output: [] };
   }
-  if (abbrevMatches(cmd, "end")) {
+  if (!negate && abbrevMatches(cmd, "end")) {
     return { device: { ...device, mode: "priv-exec", activeInterfaces: [] }, output: [] };
   }
-  if (abbrevMatches(cmd, "hostname") && rest[0]) {
+  if (!negate && abbrevMatches(cmd, "hostname") && rest[0]) {
     const running = { ...device.running, hostname: rest[0] };
     return { device: { ...device, hostname: rest[0], running }, output: [] };
+  }
+
+  if (abbrevMatches(cmd, "ip")) {
+    const [sub, ...subRest] = rest;
+    if (!sub) return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+
+    if (abbrevMatches(sub, "route")) {
+      if (negate) return { device, output: [err(ERR_INVALID_INPUT)] };
+      const [network, mask, nextHop] = subRest;
+      if (!network || !mask || !nextHop) return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+      const routes = device.running.routes.filter(
+        (r) => !(r.network === network && r.mask === mask),
+      );
+      routes.push({ network, mask, nextHop });
+      return { device: withRunning(device, { ...device.running, routes }), output: [] };
+    }
+
+    if (abbrevMatches(sub, "dhcp")) {
+      const [dhcpSub, ...dhcpRest] = subRest;
+      if (dhcpSub && abbrevMatches(dhcpSub, "excluded-address")) {
+        const [start, end] = dhcpRest;
+        if (!start || !end) return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+        const dhcpExcluded = negate
+          ? device.running.dhcpExcluded.filter((r) => !(r.start === start && r.end === end))
+          : [...device.running.dhcpExcluded, { start, end }];
+        return { device: withRunning(device, { ...device.running, dhcpExcluded }), output: [] };
+      }
+      if (!negate && dhcpSub && abbrevMatches(dhcpSub, "pool")) {
+        const name = dhcpRest[0];
+        if (!name) return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+        // IOS pool names are case-sensitive — a different case creates a new, empty pool.
+        const dhcpPools =
+          name in device.running.dhcpPools
+            ? device.running.dhcpPools
+            : { ...device.running.dhcpPools, [name]: {} };
+        return {
+          device: {
+            ...device,
+            mode: "dhcp-pool-config",
+            activeDhcpPool: name,
+            running: { ...device.running, dhcpPools },
+          },
+          output: [],
+        };
+      }
+      return { device, output: [err(ERR_INVALID_INPUT)] };
+    }
+
+    if (!negate && abbrevMatches(sub, "access-list")) {
+      const [listSub, name] = subRest;
+      if (!listSub || !abbrevMatches(listSub, "extended") || !name) {
+        return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+      }
+      const acls =
+        name in device.running.acls ? device.running.acls : { ...device.running.acls, [name]: [] };
+      return {
+        device: {
+          ...device,
+          mode: "acl-config",
+          activeAcl: name,
+          running: { ...device.running, acls },
+        },
+        output: [],
+      };
+    }
+
+    return { device, output: [err(ERR_INVALID_INPUT)] };
   }
 
   return { device, output: [err(ERR_INVALID_INPUT)] };
@@ -273,6 +442,10 @@ function dispatchInterfaceConfig(device: DeviceState, tokens: string[]): Command
   const [cmd, ...rest] = effective;
   if (!cmd) return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
 
+  if (!negate && abbrevMatches(cmd, "interface")) {
+    return enterInterfaceCommand(device, rest);
+  }
+
   if (abbrevMatches(cmd, "exit")) {
     return { device: { ...device, mode: "global-config", activeInterfaces: [] }, output: [] };
   }
@@ -281,10 +454,51 @@ function dispatchInterfaceConfig(device: DeviceState, tokens: string[]): Command
   }
 
   if (abbrevMatches(cmd, "shutdown")) {
-    return {
-      device: updateActiveInterfaces(device, (iface) => ({ ...iface, shutdown: !negate })),
-      output: [],
-    };
+    return { device: applyShutdown(device, negate), output: [] };
+  }
+
+  if (abbrevMatches(cmd, "ip")) {
+    const [sub, ...subRest] = rest;
+    if (sub && abbrevMatches(sub, "address")) {
+      if (negate) {
+        return {
+          device: updateActiveInterfaces(device, (iface) => ({
+            ...iface,
+            ipAddress: undefined,
+          })),
+          output: [],
+        };
+      }
+      const [address, mask] = subRest;
+      if (!address || !mask) return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+      return {
+        device: updateActiveInterfaces(device, (iface) => ({
+          ...iface,
+          ipAddress: { address, mask },
+        })),
+        output: [],
+      };
+    }
+    if (sub && abbrevMatches(sub, "nat")) {
+      const natArg = subRest[0];
+      if (natArg && abbrevMatches(natArg, "inside")) {
+        return {
+          device: updateActiveInterfaces(device, (iface) => ({ ...iface, natInside: !negate })),
+          output: [],
+        };
+      }
+      if (natArg && abbrevMatches(natArg, "outside")) {
+        return {
+          device: updateActiveInterfaces(device, (iface) => ({ ...iface, natOutside: !negate })),
+          output: [],
+        };
+      }
+      return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+    }
+    if (sub && abbrevMatches(sub, "proxy-arp")) {
+      return { device, output: [] };
+    }
+    return { device, output: [err(ERR_INVALID_INPUT)] };
   }
 
   if (abbrevMatches(cmd, "switchport")) {
@@ -372,4 +586,90 @@ function dispatchInterfaceConfig(device: DeviceState, tokens: string[]): Command
   }
 
   return { device, output: [err(ERR_INVALID_INPUT)] };
+}
+
+function dispatchDhcpPoolConfig(device: DeviceState, tokens: string[]): CommandResult {
+  const [cmd, ...rest] = tokens;
+  if (!cmd) return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+
+  if (abbrevMatches(cmd, "exit")) {
+    return { device: { ...device, mode: "global-config", activeDhcpPool: null }, output: [] };
+  }
+  if (abbrevMatches(cmd, "end")) {
+    return {
+      device: { ...device, mode: "priv-exec", activeInterfaces: [], activeDhcpPool: null },
+      output: [],
+    };
+  }
+
+  const poolName = device.activeDhcpPool;
+  if (!poolName) return { device, output: [err(ERR_INVALID_INPUT)] };
+  const pool = device.running.dhcpPools[poolName] ?? {};
+
+  if (abbrevMatches(cmd, "network")) {
+    const [addr, mask] = rest;
+    if (!addr || !mask) return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+    const dhcpPools = {
+      ...device.running.dhcpPools,
+      [poolName]: { ...pool, network: { address: addr, mask } },
+    };
+    return { device: withRunning(device, { ...device.running, dhcpPools }), output: [] };
+  }
+  if (abbrevMatches(cmd, "default-router")) {
+    const addr = rest[0];
+    if (!addr) return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+    const dhcpPools = { ...device.running.dhcpPools, [poolName]: { ...pool, defaultRouter: addr } };
+    return { device: withRunning(device, { ...device.running, dhcpPools }), output: [] };
+  }
+  if (abbrevMatches(cmd, "dns-server")) {
+    const addr = rest[0];
+    if (!addr) return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+    const dhcpPools = { ...device.running.dhcpPools, [poolName]: { ...pool, dnsServer: addr } };
+    return { device: withRunning(device, { ...device.running, dhcpPools }), output: [] };
+  }
+
+  return { device, output: [err(ERR_INVALID_INPUT)] };
+}
+
+function dispatchAclConfig(device: DeviceState, tokens: string[]): CommandResult {
+  const [first, ...rest] = tokens;
+  if (!first) return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+
+  if (abbrevMatches(first, "exit")) {
+    return { device: { ...device, mode: "global-config", activeAcl: null }, output: [] };
+  }
+  if (abbrevMatches(first, "end")) {
+    return {
+      device: { ...device, mode: "priv-exec", activeInterfaces: [], activeAcl: null },
+      output: [],
+    };
+  }
+
+  const aclName = device.activeAcl;
+  if (!aclName) return { device, output: [err(ERR_INVALID_INPUT)] };
+  const rules = device.running.acls[aclName] ?? [];
+
+  if (first === "no") {
+    const seq = Number(rest[0]);
+    if (!rest[0] || !Number.isInteger(seq))
+      return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+    const acls = { ...device.running.acls, [aclName]: rules.filter((r) => r.seq !== seq) };
+    return { device: withRunning(device, { ...device.running, acls }), output: [] };
+  }
+
+  const seq = Number(first);
+  if (!Number.isInteger(seq)) return { device, output: [err(ERR_INVALID_INPUT)] };
+  const [verb, ...matchTokens] = rest;
+  if (!verb || (!abbrevMatches(verb, "permit") && !abbrevMatches(verb, "deny"))) {
+    return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+  }
+  const action: AclRule["action"] = abbrevMatches(verb, "permit") ? "permit" : "deny";
+  const matchText = matchTokens.join(" ");
+  if (matchText.length === 0) return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+
+  const next = [...rules.filter((r) => r.seq !== seq), { seq, action, matchText }].sort(
+    (a, b) => a.seq - b.seq,
+  );
+  const acls = { ...device.running.acls, [aclName]: next };
+  return { device: withRunning(device, { ...device.running, acls }), output: [] };
 }

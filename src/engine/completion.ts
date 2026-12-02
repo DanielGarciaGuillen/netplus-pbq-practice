@@ -2,12 +2,17 @@ import type { DeviceState } from "./types";
 
 const USER_EXEC_WORDS = ["enable"];
 const PRIV_EXEC_WORDS = ["configure", "show", "copy", "write", "reload", "exit"];
-const GLOBAL_CONFIG_WORDS = ["interface", "hostname", "exit", "end"];
-const INTERFACE_CONFIG_WORDS = ["switchport", "shutdown", "no", "exit", "end"];
+const GLOBAL_CONFIG_WORDS = ["interface", "hostname", "ip", "exit", "end"];
+const INTERFACE_CONFIG_WORDS = ["switchport", "ip", "shutdown", "no", "exit", "end"];
+const DHCP_POOL_CONFIG_WORDS = ["network", "default-router", "dns-server", "exit", "end"];
+const ACL_CONFIG_WORDS = ["no", "permit", "deny", "exit", "end"];
 
-const SHOW_WORDS = ["vlan", "mac", "interfaces", "running-config", "ip"];
+const SHOW_WORDS = ["vlan", "mac", "interfaces", "running-config", "ip", "access-lists"];
 
 const SWITCHPORT_WORDS = ["mode", "access", "trunk", "port-security"];
+
+const GLOBAL_IP_WORDS = ["route", "dhcp", "access-list"];
+const INTERFACE_IP_WORDS = ["address", "nat"];
 
 function wordsForMode(device: DeviceState): string[] {
   switch (device.mode) {
@@ -19,6 +24,10 @@ function wordsForMode(device: DeviceState): string[] {
       return GLOBAL_CONFIG_WORDS;
     case "interface-config":
       return INTERFACE_CONFIG_WORDS;
+    case "dhcp-pool-config":
+      return DHCP_POOL_CONFIG_WORDS;
+    case "acl-config":
+      return ACL_CONFIG_WORDS;
   }
 }
 
@@ -35,6 +44,8 @@ export function suggestCompletions(device: DeviceState, line: string): string[] 
     candidates = SHOW_WORDS;
   } else if (tokens[0] === "switchport") {
     candidates = SWITCHPORT_WORDS;
+  } else if (tokens[0] === "ip" && tokens.length === 1) {
+    candidates = device.mode === "global-config" ? GLOBAL_IP_WORDS : INTERFACE_IP_WORDS;
   } else {
     return [];
   }

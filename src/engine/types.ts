@@ -1,4 +1,15 @@
-export type Mode = "user-exec" | "priv-exec" | "global-config" | "interface-config";
+export type Mode =
+  | "user-exec"
+  | "priv-exec"
+  | "global-config"
+  | "interface-config"
+  | "dhcp-pool-config"
+  | "acl-config";
+
+export interface IpAddress {
+  address: string;
+  mask: string;
+}
 
 export interface InterfaceState {
   name: string; // canonical form, e.g. "GigabitEthernet1/0/14"
@@ -7,6 +18,9 @@ export interface InterfaceState {
   trunkNativeVlan: number;
   trunkAllowedVlans: number[]; // sorted, de-duplicated
   shutdown: boolean;
+  ipAddress?: IpAddress;
+  natInside?: boolean;
+  natOutside?: boolean;
 }
 
 export interface VlanEntry {
@@ -14,10 +28,38 @@ export interface VlanEntry {
   name: string;
 }
 
+export interface Route {
+  network: string;
+  mask: string;
+  nextHop: string;
+}
+
+export interface DhcpPool {
+  network?: IpAddress;
+  defaultRouter?: string;
+  dnsServer?: string;
+}
+
+export interface ExcludedAddressRange {
+  start: string;
+  end: string;
+}
+
+export interface AclRule {
+  seq: number;
+  action: "permit" | "deny";
+  /** Everything after the permit/deny verb, verbatim (protocol, src, dst, port, etc.). */
+  matchText: string;
+}
+
 export interface ConfigSnapshot {
   hostname: string;
   vlans: VlanEntry[];
   interfaces: Record<string, InterfaceState>;
+  routes: Route[];
+  dhcpPools: Record<string, DhcpPool>;
+  dhcpExcluded: ExcludedAddressRange[];
+  acls: Record<string, AclRule[]>;
 }
 
 export interface MacTableEntry {
@@ -26,15 +68,32 @@ export interface MacTableEntry {
   port: string;
 }
 
+/**
+ * Live operational state per interface — port-security/err-disable status
+ * and simulated physical faults. Not part of running/startup config: it
+ * isn't saved by `copy running-config startup-config` and isn't restored
+ * by `reload` (a cable being unplugged, or a port tripping err-disabled,
+ * isn't a config setting).
+ */
+export interface InterfaceOperStatus {
+  errDisabled: boolean;
+  physicalFault: "none" | "no-cable" | "crc-errors";
+  /** Whether the real-world cause of an err-disable (e.g. a rogue device) has been removed. */
+  portSecurityCauseCleared: boolean;
+}
+
 export interface DeviceState {
   hostname: string;
   mode: Mode;
   /** Interfaces currently being configured — more than one means "interface range". */
   activeInterfaces: string[];
+  activeDhcpPool: string | null;
+  activeAcl: string | null;
   running: ConfigSnapshot;
   startup: ConfigSnapshot;
   /** Static, not part of running/startup config — supplied by the scenario. */
   macTable: MacTableEntry[];
+  operStatus: Record<string, InterfaceOperStatus>;
   history: string[];
 }
 

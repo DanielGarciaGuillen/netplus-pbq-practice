@@ -1,4 +1,4 @@
-import type { DeviceState, Mode } from "./types";
+import type { DeviceState } from "./types";
 
 export function prompt(device: DeviceState): string {
   switch (device.mode) {
@@ -12,6 +12,10 @@ export function prompt(device: DeviceState): string {
       return device.activeInterfaces.length > 1
         ? `${device.hostname}(config-if-range)#`
         : `${device.hostname}(config-if)#`;
+    case "dhcp-pool-config":
+      return `${device.hostname}(dhcp-config)#`;
+    case "acl-config":
+      return `${device.hostname}(config-ext-nacl)#`;
   }
 }
 
@@ -33,18 +37,4 @@ export function canonicalizeInterfaceName(token: string): string | null {
     if (pattern.test(prefix)) return `${canonical}${rest}`;
   }
   return null;
-}
-
-export function nextMode(
-  current: Mode,
-  verb: "enter-config" | "enter-interface" | "exit" | "end",
-): Mode {
-  if (verb === "end") return "priv-exec";
-  if (verb === "enter-config") return "global-config";
-  if (verb === "enter-interface") return "interface-config";
-  // exit
-  if (current === "interface-config") return "global-config";
-  if (current === "global-config") return "priv-exec";
-  if (current === "priv-exec") return "user-exec";
-  return "user-exec";
 }
