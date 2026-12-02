@@ -6,12 +6,14 @@ import { GraderPanel } from "@/components/GraderPanel";
 import { Terminal } from "@/components/Terminal";
 import { TicketPanel } from "@/components/TicketPanel";
 import { Topology } from "@/components/Topology";
+import { VlsmBuilder } from "@/components/VlsmBuilder";
 import { drillSets } from "@/drills";
+import { vlsmExercise } from "@/exercises/vlsm/exercise";
 import type { ScenarioEntry } from "@/scenarios";
 import { scenarios } from "@/scenarios";
 import { useScenarioSession } from "@/state/useScenarioSession";
 
-type AppMode = "scenarios" | "drills";
+type AppMode = "scenarios" | "drills" | "exercises";
 
 /**
  * Keyed by scenario.id in App so switching scenarios remounts this component,
@@ -105,7 +107,9 @@ function ModeTab({
 export function App() {
   const [mode, setMode] = useState<AppMode>("scenarios");
   const [scenarioIndex, setScenarioIndex] = useState(0);
+  const [drillIndex, setDrillIndex] = useState(0);
   const entry = scenarios[scenarioIndex];
+  const drillSet = drillSets[drillIndex];
 
   return (
     <main className="flex min-h-screen flex-col bg-slate-50">
@@ -118,9 +122,12 @@ export function App() {
           <ModeTab active={mode === "drills"} onClick={() => setMode("drills")}>
             Command drills
           </ModeTab>
+          <ModeTab active={mode === "exercises"} onClick={() => setMode("exercises")}>
+            Exercises
+          </ModeTab>
         </nav>
         {mode === "scenarios" ? (
-          <nav className="flex gap-2" aria-label="Scenario selection">
+          <nav className="flex flex-wrap gap-2" aria-label="Scenario selection">
             {scenarios.map(({ scenario: s }, i) => (
               <button
                 key={s.id}
@@ -138,22 +145,48 @@ export function App() {
             ))}
           </nav>
         ) : null}
+        {mode === "drills" ? (
+          <nav className="flex flex-wrap gap-2" aria-label="Drill set selection">
+            {drillSets.map((d, i) => (
+              <button
+                key={d.id}
+                type="button"
+                onClick={() => setDrillIndex(i)}
+                className={clsx(
+                  "rounded px-3 py-1 text-sm font-medium",
+                  i === drillIndex
+                    ? "bg-slate-800 text-white"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200",
+                )}
+              >
+                {d.title}
+              </button>
+            ))}
+          </nav>
+        ) : null}
       </header>
 
       {mode === "scenarios" ? (
         <ScenarioView key={entry.scenario.id} scenario={entry.scenario} grade={entry.grade} />
-      ) : (
+      ) : null}
+
+      {mode === "drills" ? (
         <div className="grid flex-1 grid-cols-1 gap-3 p-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          <DrillRunner key={drillSets[0].id} drillSet={drillSets[0]} />
+          <DrillRunner key={drillSet.id} drillSet={drillSet} />
           <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600">
             <p>
-              These drills cover the OS-level and Cisco show commands N10-009 expects you to recall
-              from memory — not the simulated CLI. Switch to "PBQ scenarios" to practice the Cisco
-              IOS terminal itself.
+              These drills are multiple-choice recall — not the simulated CLI. Switch to "PBQ
+              scenarios" to practice the Cisco IOS terminal itself.
             </p>
           </div>
         </div>
-      )}
+      ) : null}
+
+      {mode === "exercises" ? (
+        <div className="grid flex-1 grid-cols-1 gap-3 p-3">
+          <VlsmBuilder exercise={vlsmExercise} />
+        </div>
+      ) : null}
     </main>
   );
 }

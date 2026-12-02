@@ -152,6 +152,34 @@ export function showIpDhcpPool(device: DeviceState): string[] {
   return lines;
 }
 
+export function showStandby(device: DeviceState): string[] {
+  const lines: string[] = [];
+  for (const iface of Object.values(device.running.interfaces)) {
+    if (!iface.standby) continue;
+    lines.push(
+      `${iface.name} - Group ${iface.standby.group}`,
+      `  Local virtual IP address is ${iface.standby.vip || "unset"}`,
+      `  Priority ${iface.standby.priority} (configured)`,
+      `  Preempt is ${iface.standby.preempt ? "enabled" : "disabled"}`,
+    );
+  }
+  return lines.length > 0 ? lines : ["No HSRP groups configured."];
+}
+
+export function showSpanningTree(device: DeviceState): string[] {
+  const vlanIds = Object.keys(device.running.spanningTreePriority);
+  if (vlanIds.length === 0)
+    return ["No per-VLAN spanning-tree priority configured (using IOS default 32768 everywhere)."];
+  const lines: string[] = [];
+  for (const vlanId of vlanIds) {
+    lines.push(
+      `VLAN${vlanId.padStart(4, "0")}`,
+      `  Bridge ID Priority ${device.running.spanningTreePriority[Number(vlanId)]}`,
+    );
+  }
+  return lines;
+}
+
 export function showAccessLists(device: DeviceState): string[] {
   const names = Object.keys(device.running.acls);
   if (names.length === 0) return ["No access lists configured."];
@@ -172,6 +200,14 @@ function renderInterfaceBlock(iface: ConfigSnapshot["interfaces"][string]): stri
   }
   if (iface.natInside) lines.push(" ip nat inside");
   if (iface.natOutside) lines.push(" ip nat outside");
+  if (iface.standby) {
+    lines.push(` standby ${iface.standby.group} ip ${iface.standby.vip}`);
+    lines.push(` standby ${iface.standby.group} priority ${iface.standby.priority}`);
+    if (iface.standby.preempt) lines.push(` standby ${iface.standby.group} preempt`);
+  }
+  if (iface.dot1xPortControl) {
+    lines.push(` authentication port-control ${iface.dot1xPortControl}`);
+  }
   if (iface.mode === "trunk") {
     lines.push(
       " switchport trunk encapsulation dot1q",

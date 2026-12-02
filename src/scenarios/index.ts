@@ -10,6 +10,10 @@ import { guestAclScenario } from "./guest-acl/scenario";
 import { gradeGuestAcl } from "./guest-acl/grader";
 import { vetDhcpScenario } from "./vet-dhcp/scenario";
 import { gradeVetDhcp } from "./vet-dhcp/grader";
+import { hsrpStpScenario } from "./hsrp-stp/scenario";
+import { gradeHsrpStp } from "./hsrp-stp/grader";
+import { dot1xNacScenario } from "./dot1x-nac/scenario";
+import { gradeDot1xNac } from "./dot1x-nac/grader";
 import type { GradeFn, Scenario } from "./types";
 
 export * from "./types";
@@ -26,6 +30,10 @@ export {
   gradeGuestAcl,
   vetDhcpScenario,
   gradeVetDhcp,
+  hsrpStpScenario,
+  gradeHsrpStp,
+  dot1xNacScenario,
+  gradeDot1xNac,
 };
 
 export interface ScenarioEntry {
@@ -40,4 +48,6 @@ export const scenarios: ScenarioEntry[] = [
   { scenario: branchDefaultRouteScenario, grade: gradeBranchDefaultRoute },
   { scenario: guestAclScenario, grade: gradeGuestAcl },
   { scenario: vetDhcpScenario, grade: gradeVetDhcp },
+  { scenario: hsrpStpScenario, grade: gradeHsrpStp },
+  { scenario: dot1xNacScenario, grade: gradeDot1xNac },
 ];
