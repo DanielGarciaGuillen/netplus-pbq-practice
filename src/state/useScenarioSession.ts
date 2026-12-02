@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { applyCommand, createDevice } from "@/engine/device";
+import { applyCommand, applyPhysicalAction, createDevice } from "@/engine/device";
 import { prompt } from "@/engine/modes";
 import type { DeviceState } from "@/engine/types";
-import type { GraderResult, Scenario } from "@/scenarios/types";
+import type { GradeFn, Scenario } from "@/scenarios/types";
 
 export interface TranscriptLine {
   kind: "input" | "output" | "error";
@@ -17,6 +17,7 @@ interface PersistedSession {
   examMode: boolean;
   hintsRevealed: number;
   submitted: boolean;
+  facts: Record<string, string>;
 }
 
 function storageKey(scenarioId: string): string {
@@ -52,13 +53,13 @@ function initialSession(scenario: Scenario): PersistedSession {
     examMode: false,
     hintsRevealed: 0,
     submitted: false,
+    facts: Object.fromEntries(
+      (scenario.editableFacts ?? []).map((fact) => [fact.id, fact.initialValue]),
+    ),
   };
 }
 
-export function useScenarioSession(
-  scenario: Scenario,
-  grade: (devices: Record<string, DeviceState>) => GraderResult,
-) {
+export function useScenarioSession(scenario: Scenario, grade: GradeFn) {
   const [session, setSession] = useState<PersistedSession>(
     () => loadPersisted(scenario.id) ?? initialSession(scenario),
   );
@@ -95,6 +96,31 @@ export function useScenarioSession(
     });
   }, []);
 
+  const runPhysicalAction = useCallback(
+    (
+      deviceName: string,
+      interfaceName: string,
+      effect: "clear-physical-fault" | "clear-port-security-cause",
+    ) => {
+      setSession((prev) => {
+        const device = prev.devices[deviceName];
+        if (!device) return prev;
+        return {
+          ...prev,
+          devices: {
+            ...prev.devices,
+            [deviceName]: applyPhysicalAction(device, interfaceName, effect),
+          },
+        };
+      });
+    },
+    [],
+  );
+
+  const setFact = useCallback((factId: string, value: string) => {
+    setSession((prev) => ({ ...prev, facts: { ...prev.facts, [factId]: value } }));
+  }, []);
+
   const toggleExamMode = useCallback(() => {
     setSession((prev) => ({ ...prev, examMode: !prev.examMode }));
   }, []);
@@ -114,7 +140,10 @@ export function useScenarioSession(
     setSession(initialSession(scenario));
   }, [scenario]);
 
-  const result = useMemo(() => grade(session.devices), [grade, session.devices]);
+  const result = useMemo(
+    () => grade(session.devices, session.facts),
+    [grade, session.devices, session.facts],
+  );
 
   return {
     deviceNames: Object.keys(session.devices),
@@ -123,6 +152,9 @@ export function useScenarioSession(
     activeTranscript,
     setActiveDeviceName,
     runCommand,
+    runPhysicalAction,
+    facts: session.facts,
+    setFact,
     examMode: session.examMode,
     toggleExamMode,
     hintsRevealed: session.hintsRevealed,
