@@ -1,4 +1,5 @@
 import type { ConfigSnapshot, DeviceState, InterfaceState } from "../types";
+import { maskToPrefixLength, networkAddress } from "../ip";
 import { formatVlanList } from "../vlanList";
 
 function portsInVlan(config: ConfigSnapshot, vlanId: number): string[] {
@@ -28,6 +29,7 @@ export function showMacAddressTable(device: DeviceState): string[] {
   const lines = [
     "          Mac Address Table",
     "-------------------------------------------",
+    "",
     "Vlan    Mac Address       Type        Ports",
     "----    -----------       --------    -----",
   ];
@@ -55,6 +57,33 @@ export function showInterfacesStatus(device: DeviceState): string[] {
       `${iface.name.padEnd(10)}${"".padEnd(21)}${status.padEnd(13)}${vlanCol.padEnd(11)}auto    auto  10/100/1000BaseTX`,
     );
   }
+  return lines;
+}
+
+/** "show interfaces <name>" with no keyword — line/protocol status, not switchport details. */
+export function showInterfaceDetail(device: DeviceState, ifaceName: string): string[] {
+  const iface = device.running.interfaces[ifaceName];
+  if (!iface) return [`% Invalid interface ${ifaceName}`];
+  const status = displayStatus(device, iface);
+  const lineUp = status === "connected";
+  const oper = device.operStatus[iface.name];
+  const crcErrors = oper?.physicalFault === "crc-errors" ? 3412 : 0;
+  const lines = [
+    `${iface.name} is ${iface.shutdown ? "administratively down" : "up"}, line protocol is ${lineUp ? "up" : "down"} (${status})`,
+    `  Hardware is Gigabit Ethernet, address is 0000.0000.0000`,
+  ];
+  if (iface.ipAddress) {
+    lines.push(
+      `  Internet address is ${iface.ipAddress.address}/${maskToPrefixLength(iface.ipAddress.mask)}`,
+    );
+  }
+  lines.push(
+    "  MTU 1500 bytes, BW 1000000 Kbit/sec, DLY 10 usec,",
+    "  Full-duplex, 1000Mb/s, media type is RJ45",
+    "  5 minute input rate 0 bits/sec, 0 packets/sec",
+    "  5 minute output rate 0 bits/sec, 0 packets/sec",
+    `  ${crcErrors} input errors, ${crcErrors} CRC, 0 frame, 0 overrun, 0 ignored`,
+  );
   return lines;
 }
 
@@ -120,18 +149,21 @@ export function showIpRoute(device: DeviceState): string[] {
       : "Gateway of last resort is not set",
     "",
   );
+  // Real IOS prints routes as network/prefix-length (CIDR), never network/dotted-mask.
   for (const route of device.running.routes) {
     const isDefault = route.network === "0.0.0.0" && route.mask === "0.0.0.0";
     lines.push(
-      `S${isDefault ? "*" : " "}    ${route.network}/${route.mask} [1/0] via ${route.nextHop}`,
+      `S${isDefault ? "*" : " "}    ${route.network}/${maskToPrefixLength(route.mask)} [1/0] via ${route.nextHop}`,
     );
   }
   for (const iface of Object.values(device.running.interfaces)) {
-    if (iface.ipAddress) {
-      lines.push(
-        `C    ${iface.ipAddress.address}/${iface.ipAddress.mask} is directly connected, ${iface.name}`,
-      );
-    }
+    if (!iface.ipAddress) continue;
+    const prefix = maskToPrefixLength(iface.ipAddress.mask);
+    const network = networkAddress(iface.ipAddress.address, iface.ipAddress.mask);
+    lines.push(
+      `C    ${network}/${prefix} is directly connected, ${iface.name}`,
+      `L    ${iface.ipAddress.address}/32 is directly connected, ${iface.name}`,
+    );
   }
   return lines;
 }
@@ -158,23 +190,30 @@ export function showStandby(device: DeviceState): string[] {
     if (!iface.standby) continue;
     lines.push(
       `${iface.name} - Group ${iface.standby.group}`,
-      `  Local virtual IP address is ${iface.standby.vip || "unset"}`,
-      `  Priority ${iface.standby.priority} (configured)`,
-      `  Preempt is ${iface.standby.preempt ? "enabled" : "disabled"}`,
+      `  Virtual IP address is ${iface.standby.vip || "unset"}`,
+      `  Preemption ${iface.standby.preempt ? "enabled" : "disabled"}`,
+      `  Priority ${iface.standby.priority} (configured ${iface.standby.priority})`,
     );
   }
   return lines.length > 0 ? lines : ["No HSRP groups configured."];
 }
 
+const DEFAULT_STP_PRIORITY = 32768;
+
 export function showSpanningTree(device: DeviceState): string[] {
   const vlanIds = Object.keys(device.running.spanningTreePriority);
-  if (vlanIds.length === 0)
-    return ["No per-VLAN spanning-tree priority configured (using IOS default 32768 everywhere)."];
+  if (vlanIds.length === 0) {
+    return [
+      `No per-VLAN priority configured — every VLAN uses the IOS default of ${DEFAULT_STP_PRIORITY}.`,
+    ];
+  }
   const lines: string[] = [];
   for (const vlanId of vlanIds) {
+    const priority = device.running.spanningTreePriority[Number(vlanId)];
     lines.push(
       `VLAN${vlanId.padStart(4, "0")}`,
-      `  Bridge ID Priority ${device.running.spanningTreePriority[Number(vlanId)]}`,
+      "  Spanning tree enabled protocol ieee",
+      `  Bridge ID  Priority    ${priority} (priority ${priority} sys-id-ext ${vlanId})`,
     );
   }
   return lines;

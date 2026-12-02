@@ -84,12 +84,32 @@ describe("command abbreviation", () => {
   });
 });
 
+describe("show interfaces <name> vs show interfaces <name> switchport", () => {
+  it("shows line/protocol status, not switchport info, with no keyword", ({ expect }) => {
+    expect.assertions(2);
+    const device = run(freshDevice(), ["enable"]);
+    const { output } = applyCommand(device, "show interfaces gi1/0/1");
+    const text = output.map((l) => l.text).join("\n");
+    expect(text).toContain("line protocol is up");
+    expect(text).not.toContain("Administrative Mode");
+  });
+
+  it("shows switchport info only when the switchport keyword is given", ({ expect }) => {
+    expect.assertions(1);
+    const device = run(freshDevice(), ["enable"]);
+    const { output } = applyCommand(device, "show interfaces gi1/0/1 switchport");
+    expect(output.some((l) => l.text.includes("Administrative Mode"))).toBe(true);
+  });
+});
+
 describe("IOS-style errors", () => {
-  it("rejects an unknown command with the invalid-input marker", ({ expect }) => {
+  it("rejects an unknown command with the invalid-input marker, caret at the start", ({
+    expect,
+  }) => {
     expect.assertions(2);
     const { output } = applyCommand(freshDevice(), "frobnicate");
     expect(output).toHaveLength(1);
-    expect(output[0]).toEqual({ kind: "error", text: ERR_INVALID_INPUT });
+    expect(output[0]).toEqual({ kind: "error", text: ERR_INVALID_INPUT, caretOffset: 0 });
   });
 
   it("reports an incomplete command", ({ expect }) => {
@@ -143,6 +163,49 @@ describe("running-config vs startup-config vs reload", () => {
     expect(device.running.interfaces["GigabitEthernet1/0/1"].accessVlan).toBe(5);
     device = applyCommand(device, "reload").device;
     expect(device.running.interfaces["GigabitEthernet1/0/1"].accessVlan).toBe(99);
+  });
+});
+
+describe("switchport trunk allowed vlan add/remove/except", () => {
+  it("replaces the list by default", ({ expect }) => {
+    expect.assertions(1);
+    const device = run(freshDevice(), [
+      "enable",
+      "conf t",
+      "interface gi1/0/1",
+      "switchport mode trunk",
+      "switchport trunk allowed vlan 10,20",
+      "switchport trunk allowed vlan 30",
+    ]);
+    expect(device.running.interfaces["GigabitEthernet1/0/1"].trunkAllowedVlans).toEqual([30]);
+  });
+
+  it("'add' appends to the existing list instead of replacing it", ({ expect }) => {
+    expect.assertions(1);
+    const device = run(freshDevice(), [
+      "enable",
+      "conf t",
+      "interface gi1/0/1",
+      "switchport mode trunk",
+      "switchport trunk allowed vlan 10,20",
+      "switchport trunk allowed vlan add 30",
+    ]);
+    expect(device.running.interfaces["GigabitEthernet1/0/1"].trunkAllowedVlans).toEqual([
+      10, 20, 30,
+    ]);
+  });
+
+  it("'remove' removes only the given VLANs from the existing list", ({ expect }) => {
+    expect.assertions(1);
+    const device = run(freshDevice(), [
+      "enable",
+      "conf t",
+      "interface gi1/0/1",
+      "switchport mode trunk",
+      "switchport trunk allowed vlan 10,20,30",
+      "switchport trunk allowed vlan remove 20",
+    ]);
+    expect(device.running.interfaces["GigabitEthernet1/0/1"].trunkAllowedVlans).toEqual([10, 30]);
   });
 });
 

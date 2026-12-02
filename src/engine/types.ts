@@ -115,6 +115,12 @@ export type OutputLineKind = "output" | "error";
 export interface OutputLine {
   kind: OutputLineKind;
   text: string;
+  /**
+   * Column offset (within the typed command, not counting the prompt) where IOS would print
+   * the "^" marker for an invalid-input error. Only set for the common case where the very
+   * first token of the line is unrecognized, where it's always 0.
+   */
+  caretOffset?: number;
 }
 
 export interface CommandResult {
