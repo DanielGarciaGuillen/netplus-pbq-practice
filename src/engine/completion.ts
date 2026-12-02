@@ -2,12 +2,40 @@ import type { DeviceState } from "./types";
 
 const USER_EXEC_WORDS = ["enable"];
 const PRIV_EXEC_WORDS = ["configure", "show", "copy", "write", "reload", "exit"];
-const GLOBAL_CONFIG_WORDS = ["interface", "hostname", "ip", "exit", "end"];
-const INTERFACE_CONFIG_WORDS = ["switchport", "ip", "shutdown", "no", "exit", "end"];
+const GLOBAL_CONFIG_WORDS = [
+  "interface",
+  "hostname",
+  "ip",
+  "spanning-tree",
+  "aaa",
+  "dot1x",
+  "exit",
+  "end",
+];
+const INTERFACE_CONFIG_WORDS = [
+  "switchport",
+  "ip",
+  "standby",
+  "authentication",
+  "dot1x",
+  "shutdown",
+  "no",
+  "exit",
+  "end",
+];
 const DHCP_POOL_CONFIG_WORDS = ["network", "default-router", "dns-server", "exit", "end"];
 const ACL_CONFIG_WORDS = ["no", "permit", "deny", "exit", "end"];
 
-const SHOW_WORDS = ["vlan", "mac", "interfaces", "running-config", "ip", "access-lists"];
+const SHOW_WORDS = [
+  "vlan",
+  "mac",
+  "interfaces",
+  "running-config",
+  "ip",
+  "access-lists",
+  "standby",
+  "spanning-tree",
+];
 
 const SWITCHPORT_WORDS = ["mode", "access", "trunk", "port-security"];
 

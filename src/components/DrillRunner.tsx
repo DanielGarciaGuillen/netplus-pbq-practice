@@ -32,6 +32,11 @@ export function DrillRunner({ drillSet }: DrillRunnerProps) {
       </p>
 
       <fieldset className="flex flex-col gap-3">
+        {currentQuestion.context ? (
+          <pre className="whitespace-pre-wrap rounded bg-slate-50 p-2 font-mono text-xs text-slate-700">
+            {currentQuestion.context}
+          </pre>
+        ) : null}
         <legend className="text-base font-medium text-slate-900">{currentQuestion.prompt}</legend>
         <div className="flex flex-col gap-2" role="radiogroup" aria-label="Answer options">
           {currentQuestion.options.map((option, i) => {

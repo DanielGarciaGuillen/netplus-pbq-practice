@@ -11,6 +11,8 @@ import {
   showInterfaceSwitchport,
   showMacAddressTable,
   showRunningConfig,
+  showSpanningTree,
+  showStandby,
   showVlanBrief,
 } from "./commands/show";
 import { formatVlanList, parseVlanList } from "./vlanList";
@@ -37,6 +39,7 @@ export interface DeviceInit {
   dhcpPools?: ConfigSnapshot["dhcpPools"];
   dhcpExcluded?: ConfigSnapshot["dhcpExcluded"];
   acls?: ConfigSnapshot["acls"];
+  spanningTreePriority?: ConfigSnapshot["spanningTreePriority"];
   /** Initial live port-security/physical state, keyed by canonical interface name. */
   operStatus?: Record<string, Partial<InterfaceOperStatus>>;
 }
@@ -58,6 +61,7 @@ function cloneConfig(config: ConfigSnapshot): ConfigSnapshot {
           ...iface,
           trunkAllowedVlans: [...iface.trunkAllowedVlans],
           ipAddress: iface.ipAddress ? { ...iface.ipAddress } : undefined,
+          standby: iface.standby ? { ...iface.standby } : undefined,
         },
       ]),
     ),
@@ -72,6 +76,7 @@ function cloneConfig(config: ConfigSnapshot): ConfigSnapshot {
     acls: Object.fromEntries(
       Object.entries(config.acls).map(([name, rules]) => [name, rules.map((r) => ({ ...r }))]),
     ),
+    spanningTreePriority: { ...config.spanningTreePriority },
   };
 }
 
@@ -85,6 +90,7 @@ export function createDevice(init: DeviceInit): DeviceState {
     dhcpPools: init.dhcpPools ?? {},
     dhcpExcluded: init.dhcpExcluded ?? [],
     acls: init.acls ?? {},
+    spanningTreePriority: init.spanningTreePriority ?? {},
   };
   const operStatus = Object.fromEntries(
     init.interfaces.map((iface) => [
@@ -320,6 +326,12 @@ function dispatchShow(device: DeviceState, args: string[]): OutputLine[] {
       return showIpDhcpPool(device).map(out);
     }
   }
+  if (abbrevMatches(a, "standby")) {
+    return showStandby(device).map(out);
+  }
+  if (abbrevMatches(a, "spanning-tree")) {
+    return showSpanningTree(device).map(out);
+  }
   return [err(ERR_INVALID_INPUT)];
 }
 
@@ -431,6 +443,37 @@ function dispatchGlobalConfig(device: DeviceState, tokens: string[]): CommandRes
     }
 
     return { device, output: [err(ERR_INVALID_INPUT)] };
+  }
+
+  if (abbrevMatches(cmd, "spanning-tree")) {
+    const [stSub, vlanTok, prioritySub, priorityTok] = rest;
+    if (
+      stSub &&
+      abbrevMatches(stSub, "vlan") &&
+      vlanTok &&
+      /^\d+$/.test(vlanTok) &&
+      prioritySub &&
+      abbrevMatches(prioritySub, "priority") &&
+      priorityTok &&
+      /^\d+$/.test(priorityTok)
+    ) {
+      const spanningTreePriority = { ...device.running.spanningTreePriority };
+      if (negate) {
+        delete spanningTreePriority[Number(vlanTok)];
+      } else {
+        spanningTreePriority[Number(vlanTok)] = Number(priorityTok);
+      }
+      return {
+        device: withRunning(device, { ...device.running, spanningTreePriority }),
+        output: [],
+      };
+    }
+    return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+  }
+
+  if (abbrevMatches(cmd, "aaa") || abbrevMatches(cmd, "dot1x")) {
+    // "aaa new-model" / "dot1x system-auth-control" — accepted no-ops, not graded directly.
+    return { device, output: [] };
   }
 
   return { device, output: [err(ERR_INVALID_INPUT)] };
@@ -583,6 +626,69 @@ function dispatchInterfaceConfig(device: DeviceState, tokens: string[]): Command
     }
 
     return { device, output: [err(ERR_INVALID_INPUT)] };
+  }
+
+  if (abbrevMatches(cmd, "standby")) {
+    const [groupTok, standbySub, ...standbyRest] = rest;
+    const group = Number(groupTok);
+    if (!groupTok || !Number.isInteger(group))
+      return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+
+    if (standbySub && abbrevMatches(standbySub, "ip") && standbyRest[0]) {
+      const vip = standbyRest[0];
+      return {
+        device: updateActiveInterfaces(device, (iface) => ({
+          ...iface,
+          standby: { group, priority: 100, preempt: false, ...iface.standby, vip },
+        })),
+        output: [],
+      };
+    }
+    if (
+      standbySub &&
+      abbrevMatches(standbySub, "priority") &&
+      standbyRest[0] &&
+      /^\d+$/.test(standbyRest[0])
+    ) {
+      const priority = Number(standbyRest[0]);
+      return {
+        device: updateActiveInterfaces(device, (iface) => ({
+          ...iface,
+          standby: { group, vip: "", preempt: false, ...iface.standby, priority },
+        })),
+        output: [],
+      };
+    }
+    if (standbySub && abbrevMatches(standbySub, "preempt")) {
+      return {
+        device: updateActiveInterfaces(device, (iface) => ({
+          ...iface,
+          standby: { group, vip: "", priority: 100, ...iface.standby, preempt: !negate },
+        })),
+        output: [],
+      };
+    }
+    return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+  }
+
+  if (abbrevMatches(cmd, "authentication")) {
+    const [authSub, controlArg] = rest;
+    if (authSub && abbrevMatches(authSub, "port-control") && controlArg) {
+      const match = (["auto", "force-authorized", "force-unauthorized"] as const).find((m) =>
+        abbrevMatches(controlArg, m),
+      );
+      if (!match) return { device, output: [err(ERR_INVALID_INPUT)] };
+      return {
+        device: updateActiveInterfaces(device, (iface) => ({ ...iface, dot1xPortControl: match })),
+        output: [],
+      };
+    }
+    return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+  }
+
+  if (abbrevMatches(cmd, "dot1x")) {
+    // "dot1x pae authenticator" — accepted no-op, not graded directly.
+    return { device, output: [] };
   }
 
   return { device, output: [err(ERR_INVALID_INPUT)] };

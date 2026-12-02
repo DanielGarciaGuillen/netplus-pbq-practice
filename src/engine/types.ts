@@ -11,6 +11,15 @@ export interface IpAddress {
   mask: string;
 }
 
+export interface StandbyGroup {
+  group: number;
+  vip: string;
+  priority: number;
+  preempt: boolean;
+}
+
+export type Dot1xPortControl = "auto" | "force-authorized" | "force-unauthorized";
+
 export interface InterfaceState {
   name: string; // canonical form, e.g. "GigabitEthernet1/0/14"
   mode: "access" | "trunk";
@@ -21,6 +30,8 @@ export interface InterfaceState {
   ipAddress?: IpAddress;
   natInside?: boolean;
   natOutside?: boolean;
+  standby?: StandbyGroup;
+  dot1xPortControl?: Dot1xPortControl;
 }
 
 export interface VlanEntry {
@@ -60,6 +71,8 @@ export interface ConfigSnapshot {
   dhcpPools: Record<string, DhcpPool>;
   dhcpExcluded: ExcludedAddressRange[];
   acls: Record<string, AclRule[]>;
+  /** Per-VLAN spanning-tree bridge priority (IOS default is 32768). */
+  spanningTreePriority: Record<number, number>;
 }
 
 export interface MacTableEntry {
