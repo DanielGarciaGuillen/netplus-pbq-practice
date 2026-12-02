@@ -8,10 +8,10 @@ describe("App", () => {
     cleanup();
   });
 
-  it("renders a heading", ({ expect }) => {
+  it("renders the app heading", ({ expect }) => {
     expect.assertions(1);
     const screen = render(<App />);
 
-    expect(screen.getByRole("heading")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
   });
 });
