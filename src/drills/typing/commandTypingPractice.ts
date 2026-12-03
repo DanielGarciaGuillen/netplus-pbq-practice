@@ -5,71 +5,171 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
   title: "Type the command",
   description:
     "No multiple choice — type the actual command for each task, exactly as you'd run it. " +
-    "Case and extra spaces don't matter, but the command and its flags do.",
+    "Case and extra spaces don't matter, but the command and its flags do. Stuck? There's a " +
+    "reference you can peek at before submitting, and a sample of what the command actually " +
+    "prints once you get it right.",
   questions: [
     {
       id: "ping-host",
       prompt: "Send a basic ICMP ping to 8.8.8.8.",
       acceptedAnswers: ["ping 8.8.8.8"],
-      explanation: "The plain form on both Windows and Linux.",
+      explanation:
+        "`ping` sends ICMP Echo Request packets and waits for Echo Reply. On Windows it sends 4 " +
+        "by default and stops; on Linux/macOS it runs until you Ctrl+C. It's the first rung of " +
+        "the troubleshooting ladder: loopback, own IP, gateway, then a remote IP, then a remote " +
+        "name — each step isolates where connectivity actually breaks.",
+      sampleOutput: [
+        "Pinging 8.8.8.8 with 32 bytes of data:",
+        "Reply from 8.8.8.8: bytes=32 time=14ms TTL=117",
+        "Reply from 8.8.8.8: bytes=32 time=13ms TTL=117",
+        "Reply from 8.8.8.8: bytes=32 time=15ms TTL=117",
+        "Reply from 8.8.8.8: bytes=32 time=14ms TTL=117",
+        "",
+        "Ping statistics for 8.8.8.8:",
+        "    Packets: Sent = 4, Received = 4, Lost = 0 (0% loss),",
+        "Approximate round trip times in milli-seconds:",
+        "    Minimum = 13ms, Maximum = 15ms, Average = 14ms",
+      ],
     },
     {
       id: "ping-continuous",
       prompt: "On Windows, ping 8.8.8.8 continuously until stopped.",
       acceptedAnswers: ["ping -t 8.8.8.8"],
-      explanation: "-t pings forever on Windows (Linux ping already runs forever by default).",
+      explanation:
+        "-t pings forever on Windows (Linux ping already runs forever by default, so Linux " +
+        "never needs this flag). Stop it with Ctrl+C. Useful for watching a link while you make " +
+        "a change elsewhere, to see exactly when it drops or recovers.",
+      sampleOutput: [
+        "Pinging 8.8.8.8 with 32 bytes of data:",
+        "Reply from 8.8.8.8: bytes=32 time=14ms TTL=117",
+        "Reply from 8.8.8.8: bytes=32 time=13ms TTL=117",
+        "Reply from 8.8.8.8: bytes=32 time=14ms TTL=117",
+        "... (continues until Ctrl+C) ...",
+      ],
     },
     {
       id: "ipconfig-all",
       prompt:
         "On Windows, show full IP configuration details (MAC, DHCP server, DNS server included).",
       acceptedAnswers: ["ipconfig /all"],
-      explanation: "Plain ipconfig only shows IP/mask/gateway — /all adds the rest.",
+      explanation:
+        "Plain `ipconfig` only shows IP/mask/gateway per adapter. `/all` adds the adapter's " +
+        "physical (MAC) address, whether DHCP is enabled, the DHCP server's address, the DNS " +
+        "servers in use, and lease-obtained/expires times — everything you need to diagnose a " +
+        "host IP-config PBQ.",
+      sampleOutput: [
+        "Ethernet adapter Ethernet:",
+        "   Physical Address. . . . . . . . . : 00-1A-2B-3C-4D-5E",
+        "   DHCP Enabled. . . . . . . . . . . : Yes",
+        "   IPv4 Address. . . . . . . . . . . : 192.168.1.42",
+        "   Subnet Mask . . . . . . . . . . . : 255.255.255.0",
+        "   Default Gateway . . . . . . . . . : 192.168.1.1",
+        "   DHCP Server . . . . . . . . . . . : 192.168.1.1",
+        "   DNS Servers . . . . . . . . . . . : 1.1.1.1",
+      ],
     },
     {
       id: "ipconfig-release",
       prompt: "On Windows, release the current DHCP lease.",
       acceptedAnswers: ["ipconfig /release"],
-      explanation: "Drops the current lease — pair with /renew to force a brand-new one.",
+      explanation:
+        "Drops the current lease and gives the adapter an empty address (0.0.0.0) until a new " +
+        "one is requested — pair with `/renew` right after to force a genuinely new lease " +
+        "instead of just refreshing the existing one.",
+      sampleOutput: [
+        "Ethernet adapter Ethernet:",
+        "   Connection-specific DNS Suffix  . :",
+        "   IPv4 Address. . . . . . . . . . . : 0.0.0.0",
+        "   Default Gateway . . . . . . . . . :",
+      ],
     },
     {
       id: "ipconfig-renew",
       prompt: "On Windows, request a new DHCP lease.",
       acceptedAnswers: ["ipconfig /renew"],
       explanation:
-        "Requests a lease — run /release first to guarantee a fresh one, not a renewal of the old lease.",
+        "Requests a lease from the DHCP server. Run `/release` first if you want to guarantee a " +
+        "fresh lease rather than just a renewal of the one you already had.",
+      sampleOutput: [
+        "Ethernet adapter Ethernet:",
+        "   IPv4 Address. . . . . . . . . . . : 192.168.1.57",
+        "   Subnet Mask . . . . . . . . . . . : 255.255.255.0",
+        "   Default Gateway . . . . . . . . . : 192.168.1.1",
+      ],
     },
     {
       id: "ipconfig-flushdns",
       prompt: "On Windows, clear the local DNS resolver cache.",
       acceptedAnswers: ["ipconfig /flushdns"],
       explanation:
-        "Forces the next lookup to go back to the DNS server instead of using a cached answer.",
+        "Forces the next lookup to go back to the DNS server instead of using a cached answer — " +
+        "useful right after a DNS record change, since a stale cached entry would otherwise keep " +
+        "resolving to the old value until its TTL expires.",
+      sampleOutput: [
+        "Windows IP Configuration",
+        "",
+        "Successfully flushed the DNS Resolver Cache.",
+      ],
     },
     {
       id: "ip-addr",
       prompt: "On modern Linux, show interface IP addresses (the replacement for ifconfig).",
       acceptedAnswers: ["ip addr", "ip a"],
       explanation:
-        "`ip addr` (or the short form `ip a`) is the current tool; ifconfig is deprecated.",
+        "`ip addr` (short form `ip a`) is the current tool; `ifconfig` is deprecated and missing " +
+        "entirely on many modern distros. It's part of the `ip` command family — `ip route`, " +
+        "`ip link`, etc. — which replaced the old net-tools suite.",
+      sampleOutput: [
+        "2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500",
+        "    link/ether 00:1a:2b:3c:4d:5e brd ff:ff:ff:ff:ff:ff",
+        "    inet 192.168.1.42/24 brd 192.168.1.255 scope global eth0",
+      ],
     },
     {
       id: "ip-route-show",
       prompt: "On Linux, show the local routing table.",
       acceptedAnswers: ["ip route"],
-      explanation: "Lists routes the same way `route print` does on Windows.",
+      explanation:
+        "Lists routes the same way `route print` does on Windows — default route, directly " +
+        "connected networks, and any static routes you've added.",
+      sampleOutput: [
+        "default via 192.168.1.1 dev eth0",
+        "192.168.1.0/24 dev eth0 proto kernel scope link src 192.168.1.42",
+      ],
     },
     {
       id: "nslookup-domain",
       prompt: "Look up the DNS record for example.com (basic form, works on Windows and Linux).",
       acceptedAnswers: ["nslookup example.com"],
-      explanation: "nslookup is the cross-platform DNS query tool.",
+      explanation:
+        "nslookup is the cross-platform DNS query tool — it ships on Windows by default, unlike " +
+        "dig and host, which are Linux/macOS-only.",
+      sampleOutput: [
+        "Server:  resolver1.example.net",
+        "Address:  192.168.1.1",
+        "",
+        "Non-authoritative answer:",
+        "Name:    example.com",
+        "Address: 93.184.216.34",
+      ],
+      liveDnsQuery: { domain: "example.com" },
     },
     {
       id: "dig-domain",
       prompt: "On Linux/macOS, query DNS for example.com with dig.",
       acceptedAnswers: ["dig example.com"],
-      explanation: "dig gives more detailed output than nslookup, but isn't on Windows by default.",
+      explanation:
+        "dig gives a much more detailed answer than nslookup — the full question/answer " +
+        "sections, TTL, and query timing — which is why it's the preferred tool for anything " +
+        "beyond a quick lookup, but it isn't on Windows by default.",
+      sampleOutput: [
+        ";; ANSWER SECTION:",
+        "example.com.        86400   IN      A       93.184.216.34",
+        "",
+        ";; Query time: 23 msec",
+        ";; SERVER: 192.168.1.1#53(192.168.1.1)",
+      ],
+      liveDnsQuery: { domain: "example.com" },
     },
     {
       id: "dig-specific-server",
@@ -77,25 +177,60 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
         "Using dig, query 8.8.8.8 directly for example.com instead of your configured resolver.",
       acceptedAnswers: ["dig @8.8.8.8 example.com"],
       explanation:
-        "The @server syntax overrides the system's default DNS server for this one query.",
+        "The @server syntax overrides the system's default DNS server for this one query — " +
+        "handy for checking whether a problem is your resolver's cache or the record itself, by " +
+        "comparing the answer from your resolver against a known-good public one.",
+      sampleOutput: [
+        ";; ANSWER SECTION:",
+        "example.com.        86400   IN      A       93.184.216.34",
+        "",
+        ";; SERVER: 8.8.8.8#53(8.8.8.8)",
+      ],
+      liveDnsQuery: { domain: "example.com", server: "8.8.8.8" },
     },
     {
       id: "tracert-windows",
       prompt: "On Windows, trace the router path to example.com.",
       acceptedAnswers: ["tracert example.com"],
-      explanation: "traceroute is the Linux/macOS equivalent of the same command.",
+      explanation:
+        "Sends packets with increasing TTL so each router along the path has to respond once, " +
+        "revealing every hop. traceroute is the Linux/macOS equivalent — different name, same idea.",
+      sampleOutput: [
+        "Tracing route to example.com [93.184.216.34]",
+        "over a maximum of 30 hops:",
+        "  1    1 ms    1 ms    1 ms  192.168.1.1",
+        "  2   12 ms   11 ms   12 ms  10.10.0.1",
+        "  3   14 ms   13 ms   14 ms  93.184.216.34",
+        "Trace complete.",
+      ],
     },
     {
       id: "traceroute-linux",
       prompt: "On Linux/macOS, trace the router path to example.com.",
       acceptedAnswers: ["traceroute example.com"],
-      explanation: "tracert is the Windows equivalent of the same command.",
+      explanation:
+        "Same idea as Windows's tracert, just UDP-based by default instead of ICMP (some " +
+        "firewalls block one but not the other, so it's worth knowing both exist).",
+      sampleOutput: [
+        " 1  192.168.1.1 (192.168.1.1)  1.1 ms",
+        " 2  10.10.0.1 (10.10.0.1)  11.8 ms",
+        " 3  93.184.216.34 (93.184.216.34)  13.9 ms",
+      ],
     },
     {
       id: "arp-table",
       prompt: "Show the local ARP cache (IP-to-MAC mappings).",
       acceptedAnswers: ["arp -a"],
-      explanation: "Works the same way on Windows, Linux, and macOS.",
+      explanation:
+        "Works the same way on Windows, Linux, and macOS. Each entry shows what the host " +
+        "currently believes maps a local IP to a MAC address — useful for catching ARP spoofing " +
+        "(two IPs claiming the same MAC, or one IP's MAC changing unexpectedly).",
+      sampleOutput: [
+        "Interface: 192.168.1.42 --- 0xb",
+        "  Internet Address      Physical Address      Type",
+        "  192.168.1.1           aa-bb-cc-dd-ee-ff      dynamic",
+        "  192.168.1.254         11-22-33-44-55-66      dynamic",
+      ],
     },
     {
       id: "netstat-listening",
@@ -103,83 +238,184 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
         "On Windows, list all active connections and listening ports, numerically (no name lookups).",
       acceptedAnswers: ["netstat -an"],
       explanation:
-        "-a shows all connections/listeners, -n keeps addresses and ports numeric instead of resolving them.",
+        "-a shows all connections and listeners; -n keeps addresses and ports numeric instead of " +
+        "resolving them to names, which is both faster and avoids DNS noise while you're " +
+        "troubleshooting.",
+      sampleOutput: [
+        "Proto  Local Address          Foreign Address        State",
+        "TCP    0.0.0.0:135            0.0.0.0:0              LISTENING",
+        "TCP    192.168.1.42:51000     93.184.216.34:443      ESTABLISHED",
+        "UDP    0.0.0.0:68             *:*",
+      ],
     },
     {
       id: "netstat-owner",
       prompt: "On Windows (as admin), show which program owns each connection.",
       acceptedAnswers: ["netstat -b"],
-      explanation: "-b maps each connection to the executable that opened it.",
+      explanation:
+        "-b maps each connection to the executable that opened it, but needs admin rights — " +
+        "without them you'll just get an access-denied-style note instead of the program name.",
+      sampleOutput: [
+        "TCP    192.168.1.42:51000     93.184.216.34:443      ESTABLISHED",
+        "  [chrome.exe]",
+      ],
     },
     {
       id: "ss-listening",
       prompt:
         "On modern Linux, list listening TCP and UDP ports (the ss equivalent of netstat -an).",
       acceptedAnswers: ["ss -tuln"],
-      explanation: "-t (TCP), -u (UDP), -l (listening only), -n (numeric).",
+      explanation:
+        "ss is the modern replacement for netstat on Linux. -t (TCP), -u (UDP), -l (listening " +
+        "only), -n (numeric, skip name resolution) — the same combination netstat -an gives you " +
+        "on Windows.",
+      sampleOutput: [
+        "Netid  State   Local Address:Port    Peer Address:Port",
+        "tcp    LISTEN  0.0.0.0:22            0.0.0.0:*",
+        "udp    UNCONN  0.0.0.0:68            0.0.0.0:*",
+      ],
     },
     {
       id: "hostname-command",
       prompt: "Print the local machine's hostname.",
       acceptedAnswers: ["hostname"],
-      explanation: "Same command, no arguments, on Windows, Linux, and macOS.",
+      explanation:
+        "Same command, no arguments, on Windows, Linux, and macOS — it just prints the machine " +
+        "name, nothing else. Useful for quickly confirming you're on the box you think you're on.",
+      sampleOutput: ["DESKTOP-7F3K2QA"],
     },
     {
       id: "route-print",
       prompt: "On Windows, display the local routing table.",
       acceptedAnswers: ["route print"],
-      explanation: "The Windows equivalent of Linux's `ip route` (or the older `route -n`).",
+      explanation:
+        "The Windows equivalent of Linux's `ip route` (or the older `route -n`). `route add` " +
+        "adds a static route the same way `ip route add` does on Linux.",
+      sampleOutput: [
+        "Network Destination        Netmask          Gateway       Interface",
+        "          0.0.0.0          0.0.0.0      192.168.1.1   192.168.1.42",
+        "      192.168.1.0    255.255.255.0         On-link   192.168.1.42",
+      ],
     },
     {
       id: "telnet-port",
       prompt: "Open a Telnet session to 192.168.1.1 on port 23.",
       acceptedAnswers: ["telnet 192.168.1.1 23", "telnet 192.168.1.1"],
       explanation:
-        "Port 23 is Telnet's default, so it can be omitted — but know it's unencrypted, unlike SSH.",
+        "Port 23 is Telnet's default, so it can be omitted. Telnet sends everything — including " +
+        "the login — in plaintext, which is exactly why SSH (TCP 22, encrypted) replaced it for " +
+        "real administrative access; Telnet still shows up on the exam as the classic " +
+        "insecure-protocol example.",
+      sampleOutput: [
+        "Trying 192.168.1.1...",
+        "Connected to 192.168.1.1.",
+        "Escape character is '^]'.",
+        "",
+        "Username: ",
+      ],
     },
     {
       id: "tcpdump-interface",
       prompt: "On Linux, capture live packets on interface eth0.",
       acceptedAnswers: ["tcpdump -i eth0"],
-      explanation: "-i selects the interface to capture on.",
+      explanation:
+        "-i selects the capture interface. Add a filter like `port 80` to narrow it down, or " +
+        "`-w file.pcap` to save the capture and open it later in Wireshark instead of reading raw " +
+        "terminal output.",
+      sampleOutput: [
+        "listening on eth0, link-type EN10MB",
+        "14:02:11.118273 IP 192.168.1.42.51000 > 93.184.216.34.443: Flags [S]",
+        "14:02:11.131842 IP 93.184.216.34.443 > 192.168.1.42.51000: Flags [S.]",
+      ],
     },
     {
       id: "nmap-ports",
       prompt: "Scan host 192.168.1.10 for just ports 22, 80, and 443 with nmap.",
       acceptedAnswers: ["nmap -p 22,80,443 192.168.1.10"],
       explanation:
-        "-p takes an explicit port list instead of scanning the default common-port set.",
+        "-p takes an explicit port list instead of scanning nmap's default common-port set — " +
+        "faster and quieter when you already know which services you're checking for. -sV adds " +
+        "version detection, -O guesses the OS, -sn does host discovery only (no port scan at all).",
+      sampleOutput: [
+        "PORT    STATE SERVICE",
+        "22/tcp  open  ssh",
+        "80/tcp  open  http",
+        "443/tcp open  https",
+      ],
     },
     {
       id: "show-vlan-brief",
       prompt: "On a Cisco switch, show every VLAN and the access ports assigned to each.",
       acceptedAnswers: ["show vlan brief"],
-      explanation: "Lists VLAN ID, name, and member access ports in one table.",
+      explanation:
+        "Lists VLAN ID, name, status, and member access ports in one table — trunk ports aren't " +
+        "shown under any single VLAN here, since they carry many VLANs at once.",
+      sampleOutput: [
+        "VLAN Name                             Status    Ports",
+        "---- -------------------------------- --------- -------------------------------",
+        "1    default                          active",
+        "10   OFFICE                           active    Gi1/0/1",
+        "40   WAREHOUSE                        active    Gi1/0/9, Gi1/0/10, Gi1/0/11",
+      ],
     },
     {
       id: "show-mac-address-table",
       prompt: "On a Cisco switch, show which MAC address was learned on which port.",
       acceptedAnswers: ["show mac address-table"],
-      explanation: "Per-port MAC learning — different from VLAN membership.",
+      explanation:
+        "Per-port MAC learning — different from VLAN membership (`show vlan brief`). Useful for " +
+        "tracking down exactly which switch port a device is physically plugged into.",
+      sampleOutput: [
+        "Vlan    Mac Address       Type        Ports",
+        "----    -----------       --------    -----",
+        "10      0011.2233.4401    DYNAMIC     Gi1/0/1",
+        "40      0011.2233.4409    DYNAMIC     Gi1/0/9",
+      ],
     },
     {
       id: "show-running-config",
       prompt: "On a Cisco device, display the current active (running) configuration.",
       acceptedAnswers: ["show running-config"],
-      explanation: "Running-config is live and unsaved until copied to startup-config.",
+      explanation:
+        "Running-config is live and in effect right now, but unsaved — it's lost on reload " +
+        "unless you copy it to startup-config. This is the classic PBQ trap: a fix that works " +
+        "live but silently disappears after a reload.",
+      sampleOutput: [
+        "Building configuration...",
+        "",
+        "hostname SW1",
+        "!",
+        "interface GigabitEthernet1/0/1",
+        " switchport mode access",
+        " switchport access vlan 10",
+        "!",
+        "end",
+      ],
     },
     {
       id: "show-ip-route",
       prompt: "On a Cisco router, display the IP routing table.",
       acceptedAnswers: ["show ip route"],
       explanation:
-        "Lists known routes, their source (connected/static/etc.), and the gateway of last resort.",
+        "Lists known routes, their source (C = connected, S = static, etc.), and the gateway of " +
+        'last resort — "Gateway of last resort is not set" is the telltale sign of a missing ' +
+        "default route.",
+      sampleOutput: [
+        "Gateway of last resort is 203.0.113.1 to network 0.0.0.0",
+        "",
+        "S*   0.0.0.0/0 [1/0] via 203.0.113.1",
+        "C    10.40.0.0/24 is directly connected, GigabitEthernet0/0",
+      ],
     },
     {
       id: "copy-run-start",
       prompt: "On a Cisco device, save the running configuration so it survives a reload.",
       acceptedAnswers: ["copy running-config startup-config", "write memory", "write"],
-      explanation: "Any of these copies running-config to startup-config.",
+      explanation:
+        "Any of these copies running-config to startup-config. Without this step, a change that " +
+        "looks correct in `show running-config` is gone the moment the device reloads — one of " +
+        "the most common PBQ grading traps.",
+      sampleOutput: ["Destination filename [startup-config]?", "Building configuration...", "[OK]"],
     },
   ],
 };

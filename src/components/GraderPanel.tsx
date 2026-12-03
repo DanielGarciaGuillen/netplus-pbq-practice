@@ -28,13 +28,13 @@ export function GraderPanel({
   return (
     <section
       aria-label="Grading"
-      className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4"
+      className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
     >
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={() => setChecked(true)}
-          className="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700"
+          className="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-blue-700"
         >
           Check my work
         </button>
@@ -42,7 +42,7 @@ export function GraderPanel({
           <button
             type="button"
             onClick={onSubmit}
-            className="rounded bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700"
+            className="rounded bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-emerald-700"
           >
             Submit
           </button>
@@ -53,11 +53,11 @@ export function GraderPanel({
             setChecked(false);
             onReset();
           }}
-          className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
         >
           Reset
         </button>
-        <label className="ml-auto flex items-center gap-2 text-sm text-slate-700">
+        <label className="ml-auto flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
           <input type="checkbox" checked={examMode} onChange={onToggleExamMode} />
           Exam mode
         </label>
@@ -67,7 +67,9 @@ export function GraderPanel({
         <p
           className={clsx(
             "rounded p-2 text-sm font-semibold",
-            result.passed ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700",
+            result.passed
+              ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400"
+              : "bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400",
           )}
         >
           {result.passed ? "Pass" : "Fail"}
@@ -81,7 +83,9 @@ export function GraderPanel({
               key={check.id}
               className={clsx(
                 "rounded p-2",
-                check.pass ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-800",
+                check.pass
+                  ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                  : "bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-300",
               )}
             >
               <span className="font-medium">
@@ -94,7 +98,7 @@ export function GraderPanel({
       ) : null}
 
       {checked && examMode && !submitted ? (
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-slate-500 dark:text-slate-400">
           Exam mode hides explanations until you Submit — like the real test.
         </p>
       ) : null}

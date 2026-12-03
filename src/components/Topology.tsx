@@ -5,10 +5,10 @@ export interface TopologyProps {
 }
 
 const NODE_SIZE: Record<TopologyNode["kind"], { w: number; h: number; fill: string }> = {
-  switch: { w: 70, h: 36, fill: "#1d4ed8" },
-  router: { w: 70, h: 36, fill: "#7c3aed" },
-  pc: { w: 60, h: 32, fill: "#0f766e" },
-  server: { w: 60, h: 32, fill: "#b45309" },
+  switch: { w: 70, h: 36, fill: "#2563eb" },
+  router: { w: 70, h: 36, fill: "#9333ea" },
+  pc: { w: 60, h: 32, fill: "#0d9488" },
+  server: { w: 60, h: 32, fill: "#d97706" },
 };
 
 function nodeCenter(node: TopologyNode): { x: number; y: number } {
@@ -38,9 +38,22 @@ export function Topology({ topology }: TopologyProps) {
         const midY = (a.y + b.y) / 2;
         return (
           <g key={`${link.from}-${link.to}`}>
-            <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#94a3b8" strokeWidth={2} />
+            <line
+              x1={a.x}
+              y1={a.y}
+              x2={b.x}
+              y2={b.y}
+              strokeWidth={2}
+              className="stroke-slate-400 dark:stroke-slate-600"
+            />
             {link.label ? (
-              <text x={midX} y={midY - 4} fontSize={10} textAnchor="middle" fill="#475569">
+              <text
+                x={midX}
+                y={midY - 4}
+                fontSize={10}
+                textAnchor="middle"
+                className="fill-slate-600 dark:fill-slate-400"
+              >
                 {link.label}
               </text>
             ) : null}
@@ -59,7 +72,7 @@ export function Topology({ topology }: TopologyProps) {
                 y={node.y + size.h + 14 + i * 12}
                 fontSize={11}
                 textAnchor="middle"
-                fill="#1e293b"
+                className="fill-slate-800 dark:fill-slate-200"
               >
                 {line}
               </text>
