@@ -3,8 +3,12 @@
  * A dash means an inclusive range (real IOS behavior) — "10-20,99" expands
  * to 10 through 20 plus 99, which is the classic PBQ trap when the intent
  * was the three discrete VLANs 10, 20 and 99.
+ *
+ * Returns `null` if any comma-separated segment isn't a valid VLAN number or
+ * range (e.g. a stray "20.99") — real IOS rejects the whole command rather
+ * than silently accepting the parts it could parse.
  */
-export function parseVlanList(spec: string): number[] {
+export function parseVlanList(spec: string): number[] | null {
   const vlans = new Set<number>();
   for (const part of spec.split(",")) {
     const trimmed = part.trim();
@@ -17,6 +21,8 @@ export function parseVlanList(spec: string): number[] {
       for (let v = lo; v <= hi; v++) vlans.add(v);
     } else if (/^\d+$/.test(trimmed)) {
       vlans.add(Number(trimmed));
+    } else {
+      return null;
     }
   }
   return Array.from(vlans).sort((a, b) => a - b);

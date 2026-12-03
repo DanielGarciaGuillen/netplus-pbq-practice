@@ -50,11 +50,16 @@ function displayStatus(device: DeviceState, iface: InterfaceState): string {
 
 export function showInterfacesStatus(device: DeviceState): string[] {
   const lines = ["Port      Name                 Status       Vlan       Duplex  Speed Type"];
+  // Real IOS only lists physical switchports here — VLAN SVIs never appear (they show up in
+  // "show ip interface brief" instead, since they're not physical ports with a speed/duplex).
   for (const iface of Object.values(device.running.interfaces)) {
+    if (iface.name.startsWith("Vlan")) continue;
     const status = displayStatus(device, iface);
     const vlanCol = iface.mode === "trunk" ? "trunk" : String(iface.accessVlan);
+    const duplex = iface.duplex ?? "auto";
+    const speed = iface.speed ?? "auto";
     lines.push(
-      `${iface.name.padEnd(10)}${"".padEnd(21)}${status.padEnd(13)}${vlanCol.padEnd(11)}auto    auto  10/100/1000BaseTX`,
+      `${iface.name.padEnd(10)}${"".padEnd(21)}${status.padEnd(13)}${vlanCol.padEnd(11)}${duplex.padEnd(8)}${speed.padEnd(6)}10/100/1000BaseTX`,
     );
   }
   return lines;
@@ -72,14 +77,17 @@ export function showInterfaceDetail(device: DeviceState, ifaceName: string): str
     `${iface.name} is ${iface.shutdown ? "administratively down" : "up"}, line protocol is ${lineUp ? "up" : "down"} (${status})`,
     `  Hardware is Gigabit Ethernet, address is 0000.0000.0000`,
   ];
+  if (iface.description) lines.push(`  Description: ${iface.description}`);
   if (iface.ipAddress) {
     lines.push(
       `  Internet address is ${iface.ipAddress.address}/${maskToPrefixLength(iface.ipAddress.mask)}`,
     );
   }
+  const duplexWord = iface.duplex === "half" ? "Half-duplex" : "Full-duplex";
+  const speedWord = iface.speed && iface.speed !== "auto" ? `${iface.speed}Mb/s` : "1000Mb/s";
   lines.push(
     "  MTU 1500 bytes, BW 1000000 Kbit/sec, DLY 10 usec,",
-    "  Full-duplex, 1000Mb/s, media type is RJ45",
+    `  ${duplexWord}, ${speedWord}, media type is RJ45`,
     "  5 minute input rate 0 bits/sec, 0 packets/sec",
     "  5 minute output rate 0 bits/sec, 0 packets/sec",
     `  ${crcErrors} input errors, ${crcErrors} CRC, 0 frame, 0 overrun, 0 ignored`,
@@ -219,6 +227,30 @@ export function showSpanningTree(device: DeviceState): string[] {
   return lines;
 }
 
+export function showVersion(device: DeviceState): string[] {
+  return [
+    "Cisco IOS Software, C2960 Software (C2960-LANBASEK9-M), Version 15.2(7)E3, RELEASE SOFTWARE (fc1)",
+    `${device.hostname} uptime is 3 weeks, 2 days, 4 hours, 12 minutes`,
+    'System image file is "flash:c2960-lanbasek9-mz.152-7.E3.bin"',
+  ];
+}
+
+export function showCdpNeighbors(device: DeviceState): string[] {
+  const lines = [
+    "Capability Codes: R - Router, T - Trans Bridge, B - Source Route Bridge",
+    "                  S - Switch, H - Host, I - IGMP, r - Repeater",
+    "",
+    "Device ID        Local Intrfce     Holdtme    Capability  Platform  Port ID",
+  ];
+  for (const n of device.cdpNeighbors) {
+    lines.push(
+      `${n.deviceId.padEnd(18)}${n.localInterface.padEnd(18)}139        ${n.capability.padEnd(12)}${n.platform.padEnd(10)}${n.remoteInterface}`,
+    );
+  }
+  if (device.cdpNeighbors.length === 0) lines.push("Total cdp entries displayed : 0");
+  return lines;
+}
+
 export function showAccessLists(device: DeviceState): string[] {
   const names = Object.keys(device.running.acls);
   if (names.length === 0) return ["No access lists configured."];
@@ -234,11 +266,25 @@ export function showAccessLists(device: DeviceState): string[] {
 
 function renderInterfaceBlock(iface: ConfigSnapshot["interfaces"][string]): string[] {
   const lines = [`interface ${iface.name}`];
+  if (iface.description) lines.push(` description ${iface.description}`);
   if (iface.ipAddress) {
     lines.push(` ip address ${iface.ipAddress.address} ${iface.ipAddress.mask}`);
   }
   if (iface.natInside) lines.push(" ip nat inside");
   if (iface.natOutside) lines.push(" ip nat outside");
+  if (iface.speed && iface.speed !== "auto") lines.push(` speed ${iface.speed}`);
+  if (iface.duplex && iface.duplex !== "auto") lines.push(` duplex ${iface.duplex}`);
+  if (iface.portSecurity?.enabled) {
+    lines.push(" switchport port-security");
+    if (iface.portSecurity.maximum !== undefined) {
+      lines.push(` switchport port-security maximum ${iface.portSecurity.maximum}`);
+    }
+    if (iface.portSecurity.violation !== undefined) {
+      lines.push(` switchport port-security violation ${iface.portSecurity.violation}`);
+    }
+  }
+  if (iface.spanningTreePortfast) lines.push(" spanning-tree portfast");
+  if (iface.spanningTreeBpduGuard) lines.push(" spanning-tree bpduguard enable");
   if (iface.standby) {
     lines.push(` standby ${iface.standby.group} ip ${iface.standby.vip}`);
     lines.push(` standby ${iface.standby.group} priority ${iface.standby.priority}`);
@@ -263,7 +309,18 @@ function renderInterfaceBlock(iface: ConfigSnapshot["interfaces"][string]): stri
 
 export function showRunningConfig(device: DeviceState): string[] {
   const config = device.running;
-  const lines = ["Building configuration...", "", `hostname ${config.hostname}`, "!"];
+  const lines = ["Building configuration...", "", `hostname ${config.hostname}`];
+  if (config.enableSecret) lines.push(`enable secret ${config.enableSecret}`);
+  if (config.users) {
+    for (const [name, secret] of Object.entries(config.users)) {
+      lines.push(`username ${name} secret ${secret}`);
+    }
+  }
+  if (config.domainName) lines.push(`ip domain-name ${config.domainName}`);
+  if (config.defaultGateway) lines.push(`ip default-gateway ${config.defaultGateway}`);
+  if (config.passwordEncryption) lines.push("service password-encryption");
+  if (config.bannerMotd !== undefined) lines.push(`banner motd #${config.bannerMotd}#`);
+  lines.push("!");
   for (const vlan of config.vlans) {
     lines.push(`vlan ${vlan.id}`, ` name ${vlan.name}`);
   }
@@ -286,6 +343,13 @@ export function showRunningConfig(device: DeviceState): string[] {
   for (const [name, rules] of Object.entries(config.acls)) {
     lines.push(`ip access-list extended ${name}`);
     for (const rule of rules) lines.push(` ${rule.seq} ${rule.action} ${rule.matchText}`);
+  }
+  if (config.vtyTransportInput !== undefined || config.vtyLoginLocal) {
+    lines.push("line vty 0 15");
+    if (config.vtyTransportInput !== undefined) {
+      lines.push(` transport input ${config.vtyTransportInput}`);
+    }
+    if (config.vtyLoginLocal) lines.push(" login local");
   }
   lines.push("end");
   return lines;

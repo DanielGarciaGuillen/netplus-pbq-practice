@@ -9,6 +9,12 @@ const GLOBAL_CONFIG_WORDS = [
   "spanning-tree",
   "aaa",
   "dot1x",
+  "enable",
+  "service",
+  "banner",
+  "username",
+  "crypto",
+  "line",
   "exit",
   "end",
 ];
@@ -19,12 +25,17 @@ const INTERFACE_CONFIG_WORDS = [
   "authentication",
   "dot1x",
   "shutdown",
+  "description",
+  "speed",
+  "duplex",
+  "spanning-tree",
   "no",
   "exit",
   "end",
 ];
 const DHCP_POOL_CONFIG_WORDS = ["network", "default-router", "dns-server", "exit", "end"];
 const ACL_CONFIG_WORDS = ["no", "permit", "deny", "exit", "end"];
+const LINE_CONFIG_WORDS = ["transport", "login", "password", "no", "exit", "end"];
 
 const SHOW_WORDS = [
   "vlan",
@@ -35,11 +46,13 @@ const SHOW_WORDS = [
   "access-lists",
   "standby",
   "spanning-tree",
+  "version",
+  "cdp",
 ];
 
 const SWITCHPORT_WORDS = ["mode", "access", "trunk", "port-security"];
 
-const GLOBAL_IP_WORDS = ["route", "dhcp", "access-list"];
+const GLOBAL_IP_WORDS = ["route", "dhcp", "access-list", "default-gateway", "domain-name"];
 const INTERFACE_IP_WORDS = ["address", "nat"];
 
 function wordsForMode(device: DeviceState): string[] {
@@ -56,6 +69,8 @@ function wordsForMode(device: DeviceState): string[] {
       return DHCP_POOL_CONFIG_WORDS;
     case "acl-config":
       return ACL_CONFIG_WORDS;
+    case "line-config":
+      return LINE_CONFIG_WORDS;
   }
 }
 

@@ -4,7 +4,8 @@ export type Mode =
   | "global-config"
   | "interface-config"
   | "dhcp-pool-config"
-  | "acl-config";
+  | "acl-config"
+  | "line-config";
 
 export interface IpAddress {
   address: string;
@@ -20,6 +21,14 @@ export interface StandbyGroup {
 
 export type Dot1xPortControl = "auto" | "force-authorized" | "force-unauthorized";
 
+export type PortSecurityViolation = "shutdown" | "restrict" | "protect";
+
+export interface PortSecurityConfig {
+  enabled: boolean;
+  maximum?: number;
+  violation?: PortSecurityViolation;
+}
+
 export interface InterfaceState {
   name: string; // canonical form, e.g. "GigabitEthernet1/0/14"
   mode: "access" | "trunk";
@@ -32,6 +41,12 @@ export interface InterfaceState {
   natOutside?: boolean;
   standby?: StandbyGroup;
   dot1xPortControl?: Dot1xPortControl;
+  description?: string;
+  speed?: "10" | "100" | "1000" | "auto";
+  duplex?: "half" | "full" | "auto";
+  spanningTreePortfast?: boolean;
+  spanningTreeBpduGuard?: boolean;
+  portSecurity?: PortSecurityConfig;
 }
 
 export interface VlanEntry {
@@ -63,6 +78,8 @@ export interface AclRule {
   matchText: string;
 }
 
+export type VtyTransportInput = "ssh" | "telnet" | "all" | "none";
+
 export interface ConfigSnapshot {
   hostname: string;
   vlans: VlanEntry[];
@@ -73,12 +90,33 @@ export interface ConfigSnapshot {
   acls: Record<string, AclRule[]>;
   /** Per-VLAN spanning-tree bridge priority (IOS default is 32768). */
   spanningTreePriority: Record<number, number>;
+  enableSecret?: string;
+  passwordEncryption: boolean;
+  bannerMotd?: string;
+  /** Default gateway for a Layer 2 switch with no routing — a separate idea from `ip route`. */
+  defaultGateway?: string;
+  domainName?: string;
+  /** Whether `crypto key generate rsa` has succeeded (requires `domainName` to be set first). */
+  cryptoKeyGenerated: boolean;
+  /** Local user accounts: username -> secret. */
+  users: Record<string, string>;
+  vtyTransportInput?: VtyTransportInput;
+  vtyLoginLocal: boolean;
 }
 
 export interface MacTableEntry {
   vlan: number;
   mac: string;
   port: string;
+}
+
+export interface CdpNeighbor {
+  deviceId: string;
+  localInterface: string;
+  /** e.g. "S I" for Switch+IGMP, "R" for Router — printed verbatim. */
+  capability: string;
+  platform: string;
+  remoteInterface: string;
 }
 
 /**
@@ -106,6 +144,8 @@ export interface DeviceState {
   startup: ConfigSnapshot;
   /** Static, not part of running/startup config — supplied by the scenario. */
   macTable: MacTableEntry[];
+  /** Static, not part of running/startup config — supplied by the scenario. */
+  cdpNeighbors: CdpNeighbor[];
   operStatus: Record<string, InterfaceOperStatus>;
   history: string[];
 }

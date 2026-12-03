@@ -461,5 +461,214 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
         "the most common PBQ grading traps.",
       sampleOutput: ["Destination filename [startup-config]?", "Building configuration...", "[OK]"],
     },
+    {
+      id: "show-ip-interface-brief",
+      prompt:
+        "On a Cisco device, show every interface's IP address and up/down status at a glance.",
+      acceptedAnswers: ["show ip interface brief"],
+      explanation:
+        "The fastest way to see which interfaces have an IP and whether they're up/up — much " +
+        "quicker to scan than `show running-config` when you just need a status overview.",
+      sampleOutput: [
+        "Interface              IP-Address      OK? Method Status                Protocol",
+        "GigabitEthernet0/0     10.40.0.1       YES unset  up                    up",
+        "GigabitEthernet0/1     unassigned      YES unset  administratively down down",
+      ],
+    },
+    {
+      id: "show-interfaces-status",
+      prompt: "On a Cisco switch, show every port's VLAN, speed, and duplex in one table.",
+      acceptedAnswers: ["show interfaces status"],
+      explanation:
+        'One line per port: connected/notconnect/disabled, VLAN (or "trunk"), duplex, and ' +
+        "speed — the standard first move when triaging a batch of switch ports.",
+      sampleOutput: [
+        "Port      Name                 Status       Vlan       Duplex  Speed Type",
+        "Gi1/0/1                        connected    10         auto    auto  10/100/1000BaseTX",
+        "Gi1/0/14                       notconnect   1          auto    auto  10/100/1000BaseTX",
+      ],
+    },
+    {
+      id: "show-cdp-neighbors",
+      prompt: "On a Cisco device, list directly-connected Cisco neighbors (discovered via CDP).",
+      acceptedAnswers: ["show cdp neighbors"],
+      explanation:
+        "CDP (Cisco Discovery Protocol) learns what's plugged into each port — useful for " +
+        "confirming physical topology without trusting a possibly-stale network diagram.",
+      sampleOutput: [
+        "Capability Codes: R - Router, T - Trans Bridge, B - Source Route Bridge",
+        "                  S - Switch, H - Host, I - IGMP, r - Repeater",
+        "",
+        "Device ID        Local Intrfce     Holdtme    Capability  Platform  Port ID",
+        "R-CORE            Gig 1/0/24        139        R           C1100     Gig 0/1",
+      ],
+    },
+    {
+      id: "show-version",
+      prompt: "On a Cisco device, show the IOS version and system uptime.",
+      acceptedAnswers: ["show version"],
+      explanation:
+        "Confirms exactly which IOS image is running and how long it's been up — the first " +
+        "thing to check before assuming a feature/bug is present on this device's software.",
+      sampleOutput: [
+        "Cisco IOS Software, C2960 Software (C2960-LANBASEK9-M), Version 15.2(7)E3",
+        "SW1 uptime is 3 weeks, 2 days, 4 hours, 12 minutes",
+      ],
+    },
+    {
+      id: "switchport-access-vlan",
+      prompt: "Assign the current interface to access VLAN 40.",
+      acceptedAnswers: ["switchport access vlan 40"],
+      explanation:
+        "Sets the one VLAN an access port carries — the single most common switch-config " +
+        "command on the exam, usually paired with `switchport mode access` first.",
+    },
+    {
+      id: "switchport-trunk-allowed-vlan",
+      prompt: "On a trunk port, allow exactly VLANs 10, 20, and 30 (and nothing else).",
+      acceptedAnswers: ["switchport trunk allowed vlan 10,20,30"],
+      explanation:
+        'Commas separate discrete VLANs; a dash means a range instead — "10-20,30" is NOT the ' +
+        'same as "10,20,30", it opens every VLAN from 10 through 20 plus 30. This exact mixup ' +
+        "is one of the most common PBQ traps.",
+    },
+    {
+      id: "interface-description",
+      prompt: 'Label the current interface with the description "Printer-Warehouse".',
+      acceptedAnswers: ["description Printer-Warehouse"],
+      explanation:
+        "Pure documentation — doesn't affect traffic at all, but makes `show running-config` " +
+        "and `show interfaces status` self-explanatory to the next person who looks at this port.",
+    },
+    {
+      id: "vlan-create-and-name",
+      prompt: "Create VLAN 40 and name it WAREHOUSE.",
+      steps: [
+        {
+          prompt: "Step 1 — create the VLAN.",
+          acceptedAnswers: ["vlan 40"],
+          explanation:
+            "Enters VLAN config submode for VLAN 40, creating it if it doesn't already exist.",
+        },
+        {
+          prompt: "Step 2 — name it.",
+          acceptedAnswers: ["name WAREHOUSE"],
+          explanation:
+            'Run inside VLAN config submode (right after "vlan 40") — naming is optional but ' +
+            "makes `show vlan brief` far easier to read than a column of bare numbers.",
+        },
+      ],
+    },
+    {
+      id: "basic-device-identity",
+      prompt: "Set this device's hostname to SW1, then protect privileged mode with a secret.",
+      steps: [
+        {
+          prompt: "Step 1 — set the hostname.",
+          acceptedAnswers: ["hostname SW1"],
+          explanation: "Run in global config mode — takes effect immediately, no reload needed.",
+        },
+        {
+          prompt: "Step 2 — set an enable secret.",
+          acceptedAnswers: ["enable secret MyPassword"],
+          explanation:
+            "`enable secret` is hashed in the config; the older `enable password` is plaintext " +
+            "and shouldn't be used if `enable secret` is available — real IOS lets both coexist " +
+            "but secret always wins.",
+        },
+      ],
+    },
+    {
+      id: "ssh-remote-access-setup",
+      prompt:
+        "Set this up for secure remote management: a domain name, RSA keys, a local account, " +
+        "and vty lines locked to SSH only with local login.",
+      steps: [
+        {
+          prompt: "Step 1 — set the domain name (required before keys can be generated).",
+          acceptedAnswers: ["ip domain-name lab.local"],
+          explanation:
+            "The domain name becomes part of the key's identity (hostname.domain) — skip this " +
+            'and "crypto key generate rsa" fails outright with ' +
+            '"% Please define a domain-name first."',
+        },
+        {
+          prompt: "Step 2 — generate the RSA keys SSH needs.",
+          acceptedAnswers: ["crypto key generate rsa"],
+          explanation: "Only works now that a domain name exists — order genuinely matters here.",
+        },
+        {
+          prompt: "Step 3 — create a local account to log in with.",
+          acceptedAnswers: ["username admin secret MyPassword"],
+          explanation: 'The account "login local" (next step) will actually check against.',
+        },
+        {
+          prompt: "Step 4 — enter line config for all 16 vty lines.",
+          acceptedAnswers: ["line vty 0 15"],
+          explanation: "0 15 covers every vty line on a typical switch/router — all at once.",
+        },
+        {
+          prompt: "Step 5 — restrict those lines to SSH only.",
+          acceptedAnswers: ["transport input ssh"],
+          explanation:
+            '"transport input all" (or leaving Telnet enabled) both pass a casual glance but ' +
+            'fail a real security review — this has to be "ssh" specifically.',
+        },
+        {
+          prompt: "Step 6 — use the local account database to authenticate.",
+          acceptedAnswers: ["login local"],
+          explanation:
+            'Without this, "login" alone expects a single shared line password, not the ' +
+            "per-user account you just created.",
+        },
+      ],
+    },
+    {
+      id: "port-security-lockdown",
+      prompt:
+        "Lock this access port down to 2 known MAC addresses, shutting it down if a third shows up.",
+      steps: [
+        {
+          prompt: "Step 1 — turn port security on.",
+          acceptedAnswers: ["switchport port-security"],
+          explanation: "Has to come before the maximum/violation sub-commands below.",
+        },
+        {
+          prompt: "Step 2 — cap it at 2 learned MAC addresses.",
+          acceptedAnswers: ["switchport port-security maximum 2"],
+          explanation:
+            "The default maximum is 1 — raise it only as far as the port genuinely needs.",
+        },
+        {
+          prompt: "Step 3 — shut the port down if that limit is exceeded.",
+          acceptedAnswers: ["switchport port-security violation shutdown"],
+          explanation:
+            "shutdown (the default) err-disables the port entirely; restrict/protect keep it up " +
+            "but drop or silently ignore the extra traffic instead — know the difference between " +
+            "all three for the exam.",
+        },
+      ],
+    },
+    {
+      id: "end-user-port-hardening",
+      prompt: "Harden this end-user port against someone plugging in a rogue switch.",
+      steps: [
+        {
+          prompt:
+            "Step 1 — skip the STP listening/learning delay (this is an end device, not a switch).",
+          acceptedAnswers: ["spanning-tree portfast"],
+          explanation:
+            "Without PortFast, a PC rebooting or waking from sleep can take 30+ seconds to get " +
+            "network access while the port cycles through STP's listening/learning states.",
+        },
+        {
+          prompt: "Step 2 — guarantee it stays an end-user port by guarding against BPDUs.",
+          acceptedAnswers: ["spanning-tree bpduguard enable"],
+          explanation:
+            "If this port ever receives a BPDU (a sign a switch — not a PC — got plugged in), " +
+            "BPDU Guard err-disables it immediately, protecting the rest of the topology.",
+        },
+      ],
+    },
   ],
 };
