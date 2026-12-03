@@ -91,10 +91,19 @@ export function useTypingDrillSession(drillSet: TypingDrillSet) {
   const next = useCallback(() => goTo(state.currentIndex + 1), [goTo, state.currentIndex]);
   const prev = useCallback(() => goTo(state.currentIndex - 1), [goTo, state.currentIndex]);
 
-  const restart = useCallback(() => {
-    setState(initialState());
+  const retryCurrent = useCallback(() => {
+    if (!currentQuestion) return;
+    setState((prev) => {
+      const answers = { ...prev.answers };
+      const revealed = { ...prev.revealed };
+      const referenceShown = { ...prev.referenceShown };
+      delete answers[currentQuestion.id];
+      delete revealed[currentQuestion.id];
+      delete referenceShown[currentQuestion.id];
+      return { ...prev, answers, revealed, referenceShown };
+    });
     setDraft("");
-  }, []);
+  }, [currentQuestion]);
 
   const score = useMemo(() => {
     let correct = 0;
@@ -127,7 +136,7 @@ export function useTypingDrillSession(drillSet: TypingDrillSet) {
     isCurrentCorrect,
     next,
     prev,
-    restart,
+    retryCurrent,
     score,
   };
 }
