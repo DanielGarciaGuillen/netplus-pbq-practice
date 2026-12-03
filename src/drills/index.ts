@@ -1,4 +1,4 @@
-import { commandMuscleMemoryDrill } from "./commandMuscleMemory";
+import { troubleshootingConceptsDrill } from "./troubleshootingConcepts";
 import { pingLadderDiagnosisDrill } from "./pingLadderDiagnosis";
 import { monitoringConsoleDrill } from "./monitoringConsole";
 import { protocolsAndPortsDrill } from "./protocolsAndPorts";
@@ -9,7 +9,7 @@ import { securityZonesDrill } from "./securityZones";
 export * from "./types";
 export * from "./grading";
 export {
-  commandMuscleMemoryDrill,
+  troubleshootingConceptsDrill,
   pingLadderDiagnosisDrill,
   monitoringConsoleDrill,
   protocolsAndPortsDrill,
@@ -19,7 +19,7 @@ export {
 };
 
 export const drillSets = [
-  commandMuscleMemoryDrill,
+  troubleshootingConceptsDrill,
   pingLadderDiagnosisDrill,
   monitoringConsoleDrill,
   protocolsAndPortsDrill,

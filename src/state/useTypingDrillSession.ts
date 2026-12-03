@@ -175,6 +175,11 @@ export function useTypingDrillSession(drillSet: TypingDrillSet) {
 
   const next = useCallback(() => goTo(state.currentIndex + 1), [goTo, state.currentIndex]);
   const prev = useCallback(() => goTo(state.currentIndex - 1), [goTo, state.currentIndex]);
+  const first = useCallback(() => goTo(0), [goTo]);
+  const last = useCallback(
+    () => goTo(drillSet.questions.length - 1),
+    [goTo, drillSet.questions.length],
+  );
 
   const retryCurrent = useCallback(() => {
     if (!currentQuestion) return;
@@ -224,6 +229,8 @@ export function useTypingDrillSession(drillSet: TypingDrillSet) {
     showReference,
     next,
     prev,
+    first,
+    last,
     retryCurrent,
     score,
   };
