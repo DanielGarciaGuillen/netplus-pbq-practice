@@ -195,6 +195,13 @@ export function useTypingDrillSession(drillSet: TypingDrillSet) {
     setDisplayStepIndex(0);
   }, [currentQuestion]);
 
+  /** Clears every question's progress and returns to question 1 — a full restart. */
+  const restartAll = useCallback(() => {
+    setState(initialState());
+    setDraft("");
+    setDisplayStepIndex(0);
+  }, []);
+
   const score = useMemo(() => {
     let correct = 0;
     let answered = 0;
@@ -232,6 +239,7 @@ export function useTypingDrillSession(drillSet: TypingDrillSet) {
     first,
     last,
     retryCurrent,
+    restartAll,
     score,
   };
 }
