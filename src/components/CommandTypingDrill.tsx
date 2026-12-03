@@ -246,6 +246,16 @@ export function CommandTypingDrill({ drillSet }: CommandTypingDrillProps) {
       <div className="mt-auto flex items-center gap-2">
         <button
           type="button"
+          onClick={session.first}
+          disabled={session.currentIndex === 0}
+          title="First question"
+          aria-label="First question"
+          className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300"
+        >
+          «
+        </button>
+        <button
+          type="button"
           onClick={session.prev}
           disabled={session.currentIndex === 0}
           className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300"
@@ -259,6 +269,16 @@ export function CommandTypingDrill({ drillSet }: CommandTypingDrillProps) {
           className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300"
         >
           Next
+        </button>
+        <button
+          type="button"
+          onClick={session.last}
+          disabled={session.currentIndex >= session.totalQuestions - 1}
+          title="Last question"
+          aria-label="Last question"
+          className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300"
+        >
+          »
         </button>
         <button
           type="button"
