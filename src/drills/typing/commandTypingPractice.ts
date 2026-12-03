@@ -223,6 +223,45 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
       ],
     },
     {
+      id: "pathping-windows",
+      prompt: "On Windows, trace the path to example.com with per-hop packet-loss statistics.",
+      acceptedAnswers: ["pathping example.com"],
+      explanation:
+        "pathping combines tracert and a sustained ping — it runs longer than tracert, but adds " +
+        "a loss percentage at each hop, which pinpoints exactly which hop is dropping packets " +
+        "instead of just listing the path.",
+      sampleOutput: [
+        "Tracing route to example.com [93.184.216.34]",
+        "over a maximum of 30 hops:",
+        "  0  host [192.168.1.42]",
+        "  1  192.168.1.1",
+        "  2  10.10.0.1",
+        "  3  93.184.216.34",
+        "Computing statistics for 75 seconds...",
+        "            Source to Here   This Node/Link",
+        "Hop  RTT    Lost/Sent = Pct  Lost/Sent = Pct  Address",
+        "  1   1ms     0/ 100 =  0%                     192.168.1.1",
+        "  2  12ms     0/ 100 =  0%     0/ 100 =  0%     10.10.0.1",
+        "  3  14ms     2/ 100 =  2%     2/ 100 =  2%     93.184.216.34",
+      ],
+    },
+    {
+      id: "mtr-linux",
+      prompt: "On Linux/macOS, run a live, continuously-updating traceroute+ping to example.com.",
+      acceptedAnswers: ["mtr example.com"],
+      explanation:
+        "mtr refreshes per-hop latency and loss stats in real time instead of the one-shot " +
+        "snapshot a plain traceroute gives you — useful for watching exactly when and where a " +
+        "path starts dropping packets.",
+      sampleOutput: [
+        "                             My traceroute  [v0.95]",
+        "Host                                  Loss%   Snt   Last   Avg  Best  Wrst",
+        "1. 192.168.1.1                          0.0%    10    1.1   1.2   1.0   1.5",
+        "2. 10.10.0.1                             0.0%    10   11.8  12.0  11.5  12.9",
+        "3. 93.184.216.34                         0.0%    10   13.9  14.1  13.5  14.8",
+      ],
+    },
+    {
       id: "arp-table",
       prompt: "Show the local ARP cache (IP-to-MAC mappings).",
       acceptedAnswers: ["arp -a"],
