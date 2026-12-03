@@ -1,7 +1,6 @@
 import clsx from "clsx";
 import { useEffect, useState } from "react";
 
-import { isTypedAnswerCorrect } from "@/drills/typing/grading";
 import { fetchLiveDnsAnswer } from "@/drills/typing/liveDns";
 import type { TypingDrillSet } from "@/drills/typing/types";
 import { useTypingDrillSession } from "@/state/useTypingDrillSession";
@@ -19,21 +18,21 @@ interface LiveLookupState {
 
 export function CommandTypingDrill({ drillSet }: CommandTypingDrillProps) {
   const session = useTypingDrillSession(drillSet);
-  const { currentQuestion, activeStep, activeStepIndex } = session;
+  const { currentQuestion, displayStep, displayStepIndex } = session;
   const [lookupState, setLookupState] = useState<LiveLookupState | null>(null);
 
-  const lookupKey = currentQuestion ? `${currentQuestion.id}:${activeStepIndex}` : undefined;
+  const lookupKey = currentQuestion ? `${currentQuestion.id}:${displayStepIndex}` : undefined;
   const shouldRunLiveLookup =
-    session.isActiveStepAnswered &&
-    session.isActiveStepCorrect &&
-    activeStep?.liveDnsQuery !== undefined;
+    session.isDisplayStepAnswered &&
+    session.isDisplayStepCorrect &&
+    displayStep?.liveDnsQuery !== undefined;
   // Stale once the step changes — treated as "not started yet" until the effect below updates it.
   const liveLookup: LiveLookupState | null = lookupState?.key === lookupKey ? lookupState : null;
 
   useEffect(() => {
-    if (!shouldRunLiveLookup || !activeStep?.liveDnsQuery || !lookupKey) return;
+    if (!shouldRunLiveLookup || !displayStep?.liveDnsQuery || !lookupKey) return;
     let cancelled = false;
-    const query = activeStep.liveDnsQuery;
+    const query = displayStep.liveDnsQuery;
     const key = lookupKey;
     // Deferred via microtask so this effect never calls setState synchronously on its own turn.
     Promise.resolve()
@@ -50,12 +49,12 @@ export function CommandTypingDrill({ drillSet }: CommandTypingDrillProps) {
     return () => {
       cancelled = true;
     };
-  }, [lookupKey, activeStep?.liveDnsQuery, shouldRunLiveLookup]);
+  }, [lookupKey, displayStep?.liveDnsQuery, shouldRunLiveLookup]);
 
-  if (!currentQuestion || !activeStep) return null;
+  if (!currentQuestion || !displayStep) return null;
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "Enter" && !session.isActiveStepAnswered) {
+    if (e.key === "Enter" && !session.isDisplayStepAnswered) {
       e.preventDefault();
       session.submitStep();
     }
@@ -65,7 +64,7 @@ export function CommandTypingDrill({ drillSet }: CommandTypingDrillProps) {
     liveLookup?.status === "done"
       ? liveLookup.lines
       : liveLookup === null || liveLookup.status === "error"
-        ? activeStep.sampleOutput
+        ? displayStep.sampleOutput
         : undefined;
 
   const isMultiStep = session.steps.length > 1;
@@ -96,37 +95,45 @@ export function CommandTypingDrill({ drillSet }: CommandTypingDrillProps) {
         {currentQuestion.prompt}
       </p>
 
+      {/* For a single-step question, getQuestionSteps() copies the question's own prompt onto
+          its one step, so skip the sub-prompt/step-counter entirely to avoid printing it twice. */}
       {isMultiStep ? (
-        <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
-          Step {activeStepIndex + 1} of {session.steps.length}
+        <p aria-live="polite" className="text-sm font-medium text-slate-500 dark:text-slate-400">
+          Step {displayStepIndex + 1} of {session.steps.length}
         </p>
       ) : null}
 
-      {isMultiStep && activeStepIndex > 0
-        ? session.steps.slice(0, activeStepIndex).map((step, i) => {
-            const answer = session.stepAnswers[i] ?? "";
-            const correct = isTypedAnswerCorrect(step, answer);
+      {isMultiStep && displayStepIndex > 0 ? (
+        <ol className="flex flex-col gap-2">
+          {session.steps.slice(0, displayStepIndex).map((step, i) => {
+            const result = session.stepResults[i];
             return (
-              <div
+              <li
                 key={i}
-                className="rounded-lg border border-slate-700 bg-slate-950 p-3 font-mono text-sm text-slate-100 opacity-70"
+                className="rounded-lg border border-slate-700 bg-slate-950 p-3 font-mono text-sm text-slate-100"
               >
                 <p className="text-xs text-slate-400">{step.prompt}</p>
                 <div className="mt-1 flex items-center gap-2">
                   <span className="shrink-0 select-none text-emerald-400">$</span>
-                  <span>{answer}</span>
+                  <span>{result?.answer}</span>
                 </div>
-                <p className={clsx("mt-1 text-xs", correct ? "text-emerald-400" : "text-red-400")}>
-                  {correct ? "✓ Correct" : `✗ Not quite — "${step.acceptedAnswers[0]}"`}
+                <p
+                  className={clsx(
+                    "mt-1 text-xs",
+                    result?.isCorrect ? "text-emerald-400" : "text-red-400",
+                  )}
+                >
+                  {result?.isCorrect ? "✓ Correct" : `✗ Not quite — "${step.acceptedAnswers[0]}"`}
                 </p>
-              </div>
+              </li>
             );
-          })
-        : null}
+          })}
+        </ol>
+      ) : null}
 
       {isMultiStep ? (
         <p className="text-base font-medium text-slate-900 dark:text-slate-100">
-          {activeStep.prompt}
+          {displayStep.prompt}
         </p>
       ) : null}
 
@@ -138,10 +145,10 @@ export function CommandTypingDrill({ drillSet }: CommandTypingDrillProps) {
             autoComplete="off"
             autoCapitalize="off"
             spellCheck={false}
-            disabled={session.isActiveStepAnswered}
+            disabled={session.isDisplayStepAnswered}
             value={
-              session.isActiveStepAnswered
-                ? (session.activeStepSubmittedAnswer ?? "")
+              session.isDisplayStepAnswered
+                ? (session.displayStepSubmittedAnswer ?? "")
                 : session.draft
             }
             onChange={(e) => session.setDraft(e.target.value)}
@@ -150,20 +157,20 @@ export function CommandTypingDrill({ drillSet }: CommandTypingDrillProps) {
             className="flex-1 bg-transparent text-slate-100 outline-none disabled:opacity-70"
           />
         </div>
-        {session.isActiveStepAnswered &&
-        session.isActiveStepCorrect &&
+        {session.isDisplayStepAnswered &&
+        session.isDisplayStepCorrect &&
         liveLookup?.status === "loading" ? (
           <p className="mt-2 border-t border-slate-800 pt-2 text-xs text-slate-400">
             Looking up real DNS data…
           </p>
         ) : null}
-        {session.isActiveStepAnswered && session.isActiveStepCorrect && outputLines ? (
+        {session.isDisplayStepAnswered && session.isDisplayStepCorrect && outputLines ? (
           <pre className="mt-2 whitespace-pre-wrap border-t border-slate-800 pt-2 text-xs text-slate-300">
             {outputLines.join("\n")}
           </pre>
         ) : null}
       </div>
-      {session.isActiveStepAnswered && session.isActiveStepCorrect && activeStep.liveDnsQuery ? (
+      {session.isDisplayStepAnswered && session.isDisplayStepCorrect && displayStep.liveDnsQuery ? (
         <p className="text-xs text-slate-500 dark:text-slate-400">
           {liveLookup?.status === "done"
             ? "Real, live DNS-over-HTTPS lookup — this is the one command here a browser can actually run for real."
@@ -171,15 +178,15 @@ export function CommandTypingDrill({ drillSet }: CommandTypingDrillProps) {
               ? "Live lookup failed (offline, or the request was blocked) — showing example output instead."
               : null}
         </p>
-      ) : session.isActiveStepAnswered && activeStep.sampleOutput ? (
+      ) : session.isDisplayStepAnswered && displayStep.sampleOutput ? (
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          {session.isActiveStepCorrect
+          {session.isDisplayStepCorrect
             ? "Example output — illustrative, not a live network result (a browser can't send real ICMP/raw-socket traffic)."
             : "No output shown — real IOS and OS tools don't run the command at all until it's typed correctly."}
         </p>
       ) : null}
 
-      {!session.isActiveStepAnswered ? (
+      {!session.isDisplayStepAnswered ? (
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -188,7 +195,7 @@ export function CommandTypingDrill({ drillSet }: CommandTypingDrillProps) {
           >
             Submit
           </button>
-          {!session.isActiveStepReferenceShown ? (
+          {!session.isDisplayStepReferenceShown ? (
             <button
               type="button"
               onClick={session.showReference}
@@ -200,28 +207,40 @@ export function CommandTypingDrill({ drillSet }: CommandTypingDrillProps) {
         </div>
       ) : null}
 
-      {!session.isActiveStepAnswered && session.isActiveStepReferenceShown ? (
+      {!session.isDisplayStepAnswered && session.isDisplayStepReferenceShown ? (
         <p className="rounded bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-          {activeStep.explanation}
+          {displayStep.explanation}
         </p>
       ) : null}
 
-      {session.isActiveStepAnswered ? (
+      {session.isDisplayStepAnswered ? (
         <p
+          role="status"
+          aria-live="polite"
           className={clsx(
             "rounded p-2 text-sm",
-            session.isActiveStepCorrect
+            session.isDisplayStepCorrect
               ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
               : "bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-300",
           )}
         >
           <span className="font-semibold">
-            {session.isActiveStepCorrect
+            {session.isDisplayStepCorrect
               ? "Correct. "
-              : `Not quite — try "${activeStep.acceptedAnswers[0]}". `}
+              : `Not quite — try "${displayStep.acceptedAnswers[0]}". `}
           </span>
-          {activeStep.explanation}
+          {displayStep.explanation}
         </p>
+      ) : null}
+
+      {session.canContinueToNextStep ? (
+        <button
+          type="button"
+          onClick={session.continueToNextStep}
+          className="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-blue-700"
+        >
+          Continue to next step
+        </button>
       ) : null}
 
       <div className="mt-auto flex items-center gap-2">

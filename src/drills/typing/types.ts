@@ -15,36 +15,29 @@ export interface TypingDrillStep {
   liveDnsQuery?: LiveDnsQuery;
 }
 
-export interface TypingDrillQuestion {
+interface TypingDrillQuestionBase {
   id: string;
-  /** Overall task description shown above the terminal — the umbrella prompt for multi-step questions. */
-  prompt: string;
   /** Optional supporting context shown above the prompt. */
   context?: string;
-  /**
-   * A sequence of commands to type one after another (e.g. release, then renew) instead of a
-   * single command. When present, the single-step fields below are ignored.
-   */
-  steps?: TypingDrillStep[];
-  /** Single-step fields — required unless `steps` is set. */
-  acceptedAnswers?: string[];
-  explanation?: string;
-  sampleOutput?: string[];
-  liveDnsQuery?: LiveDnsQuery;
 }
+
+/** A question that's just one command — its own fields double as that command's step. */
+export type SingleStepTypingDrillQuestion = TypingDrillQuestionBase & TypingDrillStep;
+
+/**
+ * A question made of several commands typed one after another (e.g. release, then renew).
+ * `prompt` here is the umbrella task description; each step carries its own sub-prompt.
+ */
+export interface MultiStepTypingDrillQuestion extends TypingDrillQuestionBase {
+  prompt: string;
+  steps: [TypingDrillStep, ...TypingDrillStep[]];
+}
+
+export type TypingDrillQuestion = SingleStepTypingDrillQuestion | MultiStepTypingDrillQuestion;
 
 /** Normalizes a question into its ordered steps, whether it's single- or multi-step. */
 export function getQuestionSteps(question: TypingDrillQuestion): TypingDrillStep[] {
-  if (question.steps && question.steps.length > 0) return question.steps;
-  return [
-    {
-      prompt: question.prompt,
-      acceptedAnswers: question.acceptedAnswers ?? [],
-      explanation: question.explanation ?? "",
-      sampleOutput: question.sampleOutput,
-      liveDnsQuery: question.liveDnsQuery,
-    },
-  ];
+  return "steps" in question ? question.steps : [question];
 }
 
 export interface TypingDrillSet {

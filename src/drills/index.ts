@@ -20,9 +20,9 @@ export {
 
 export const drillSets = [
   commandMuscleMemoryDrill,
-  protocolsAndPortsDrill,
   pingLadderDiagnosisDrill,
   monitoringConsoleDrill,
+  protocolsAndPortsDrill,
   wirelessSettingsDrill,
   ipv6AddressingDrill,
   securityZonesDrill,

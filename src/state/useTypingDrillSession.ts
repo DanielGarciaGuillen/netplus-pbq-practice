@@ -17,27 +17,28 @@ function storageKey(drillSetId: string): string {
 }
 
 // A question previously had one flat answer/reference flag, not an array keyed by step — a
-// stale blob saved before multi-step questions existed would carry that old shape.
-function normalizeAnswers(raw: unknown): Record<string, string[]> {
+// stale blob saved before multi-step questions existed would carry that old shape (a bare
+// string/boolean instead of a one-element array). Normalizes both shapes the same way, just
+// guarded by a different element type.
+function normalizeLegacyPerStep<T>(
+  raw: unknown,
+  isElement: (v: unknown) => v is T,
+): Record<string, T[]> {
   if (!raw || typeof raw !== "object") return {};
-  const result: Record<string, string[]> = {};
+  const result: Record<string, T[]> = {};
   for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
-    if (Array.isArray(value)) result[id] = value.filter((v): v is string => typeof v === "string");
-    else if (typeof value === "string") result[id] = [value];
+    if (Array.isArray(value)) result[id] = value.filter(isElement);
+    else if (isElement(value)) result[id] = [value];
   }
   return result;
 }
 
-function normalizeReferenceShown(raw: unknown): Record<string, boolean[]> {
-  if (!raw || typeof raw !== "object") return {};
-  const result: Record<string, boolean[]> = {};
-  for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
-    if (Array.isArray(value))
-      result[id] = value.filter((v): v is boolean => typeof v === "boolean");
-    else if (typeof value === "boolean") result[id] = [value];
-  }
-  return result;
-}
+const isString = (v: unknown): v is string => typeof v === "string";
+const isBoolean = (v: unknown): v is boolean => typeof v === "boolean";
+// Stable references so a missing entry doesn't create a new array on every render, which would
+// otherwise defeat the `useMemo`/`useCallback`s keyed on `stepAnswers`/`stepReferenceShown`.
+const EMPTY_STRING_ARRAY: readonly string[] = [];
+const EMPTY_BOOLEAN_ARRAY: readonly boolean[] = [];
 
 function loadPersisted(drillSetId: string): PersistedState | null {
   try {
@@ -45,8 +46,8 @@ function loadPersisted(drillSetId: string): PersistedState | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     return {
-      answers: normalizeAnswers(parsed.answers),
-      referenceShown: normalizeReferenceShown(parsed.referenceShown),
+      answers: normalizeLegacyPerStep(parsed.answers, isString),
+      referenceShown: normalizeLegacyPerStep(parsed.referenceShown, isBoolean),
       currentIndex: typeof parsed.currentIndex === "number" ? parsed.currentIndex : 0,
     };
   } catch {
@@ -71,6 +72,16 @@ export function useTypingDrillSession(drillSet: TypingDrillSet) {
     () => loadPersisted(drillSet.id) ?? initialState(),
   );
   const [draft, setDraft] = useState("");
+  // Which step's input/feedback is on screen. Decoupled from `stepAnswers.length` so that
+  // submitting a step shows ITS OWN feedback (explanation, sample output) instead of jumping
+  // straight to the next step's blank input — the step just answered stays displayed until the
+  // learner explicitly continues.
+  const [displayStepIndex, setDisplayStepIndex] = useState(0);
+  // Resets the cursor above whenever the question changes — the "store last seen prop, compare
+  // during render" pattern, since an effect would flash the stale step for one frame first.
+  const [displayStepIndexQuestionId, setDisplayStepIndexQuestionId] = useState<string | undefined>(
+    undefined,
+  );
 
   useEffect(() => {
     savePersisted(drillSet.id, state);
@@ -81,30 +92,44 @@ export function useTypingDrillSession(drillSet: TypingDrillSet) {
     () => (currentQuestion ? getQuestionSteps(currentQuestion) : []),
     [currentQuestion],
   );
-  const stepAnswers = currentQuestion ? (state.answers[currentQuestion.id] ?? []) : [];
+  const stepAnswers = currentQuestion
+    ? (state.answers[currentQuestion.id] ?? EMPTY_STRING_ARRAY)
+    : EMPTY_STRING_ARRAY;
   const stepReferenceShown = currentQuestion
-    ? (state.referenceShown[currentQuestion.id] ?? [])
-    : [];
+    ? (state.referenceShown[currentQuestion.id] ?? EMPTY_BOOLEAN_ARRAY)
+    : EMPTY_BOOLEAN_ARRAY;
 
-  // Submits push onto `stepAnswers` in order, so indices below this are always answered already;
-  // this is both "which step is next" (mid-sequence) and "the last step" (once complete).
-  const activeStepIndex = Math.min(stepAnswers.length, Math.max(steps.length - 1, 0));
-  const activeStep = steps[activeStepIndex];
-  const isActiveStepAnswered = stepAnswers.length > activeStepIndex;
+  if (currentQuestion && currentQuestion.id !== displayStepIndexQuestionId) {
+    setDisplayStepIndexQuestionId(currentQuestion.id);
+    setDisplayStepIndex(Math.min(stepAnswers.length, Math.max(steps.length - 1, 0)));
+  }
+
+  const displayStep = steps[displayStepIndex];
+  const isDisplayStepAnswered = stepAnswers.length > displayStepIndex;
   const isQuestionComplete = currentQuestion ? stepAnswers.length >= steps.length : false;
-  const activeStepSubmittedAnswer = isActiveStepAnswered ? stepAnswers[activeStepIndex] : undefined;
-  const isActiveStepReferenceShown = stepReferenceShown[activeStepIndex] ?? false;
-  const isActiveStepCorrect =
-    activeStep && activeStepSubmittedAnswer !== undefined
-      ? isTypedAnswerCorrect(activeStep, activeStepSubmittedAnswer)
-      : false;
-  const isQuestionCorrect =
-    currentQuestion && isQuestionComplete
-      ? steps.every((step, i) => isTypedAnswerCorrect(step, stepAnswers[i] ?? ""))
-      : false;
+  const displayStepSubmittedAnswer = isDisplayStepAnswered
+    ? stepAnswers[displayStepIndex]
+    : undefined;
+  const isDisplayStepReferenceShown = stepReferenceShown[displayStepIndex] ?? false;
+  const canContinueToNextStep = isDisplayStepAnswered && displayStepIndex < steps.length - 1;
+
+  // Per-step verdicts for the steps already answered — computed once here so the component
+  // never has to re-import the grading module to render the completed-step history.
+  const stepResults = useMemo(
+    () =>
+      steps.map((step, i) => {
+        const answer = stepAnswers[i];
+        return answer === undefined
+          ? null
+          : { answer, isCorrect: isTypedAnswerCorrect(step, answer) };
+      }),
+    [steps, stepAnswers],
+  );
+  const isDisplayStepCorrect = stepResults[displayStepIndex]?.isCorrect ?? false;
 
   const submitStep = useCallback(() => {
     if (!currentQuestion || isQuestionComplete) return;
+    if (draft.trim().length === 0) return;
     const questionId = currentQuestion.id;
     const submittedDraft = draft;
     setState((prevState) => {
@@ -117,20 +142,27 @@ export function useTypingDrillSession(drillSet: TypingDrillSet) {
     setDraft("");
   }, [currentQuestion, draft, isQuestionComplete]);
 
+  const continueToNextStep = useCallback(() => {
+    setDisplayStepIndex((i) => Math.min(i + 1, steps.length - 1));
+  }, [steps.length]);
+
   const showReference = useCallback(() => {
     if (!currentQuestion) return;
     const questionId = currentQuestion.id;
-    const stepIndex = activeStepIndex;
+    const stepIndex = displayStepIndex;
     setState((prevState) => {
       const existing = prevState.referenceShown[questionId] ?? [];
+      // Fill any gap with `false` so a hole never becomes `null` in storage (which would
+      // otherwise get dropped — and every later flag shifted down a slot — on reload).
       const updated = [...existing];
+      while (updated.length < stepIndex) updated.push(false);
       updated[stepIndex] = true;
       return {
         ...prevState,
         referenceShown: { ...prevState.referenceShown, [questionId]: updated },
       };
     });
-  }, [currentQuestion, activeStepIndex]);
+  }, [currentQuestion, displayStepIndex]);
 
   const goTo = useCallback(
     (index: number) => {
@@ -155,6 +187,7 @@ export function useTypingDrillSession(drillSet: TypingDrillSet) {
       return { ...prevState, answers, referenceShown };
     });
     setDraft("");
+    setDisplayStepIndex(0);
   }, [currentQuestion]);
 
   const score = useMemo(() => {
@@ -177,16 +210,17 @@ export function useTypingDrillSession(drillSet: TypingDrillSet) {
     draft,
     setDraft,
     steps,
-    stepAnswers,
-    activeStepIndex,
-    activeStep,
-    isActiveStepAnswered,
+    stepResults,
+    displayStepIndex,
+    displayStep,
+    isDisplayStepAnswered,
     isQuestionComplete,
-    activeStepSubmittedAnswer,
-    isActiveStepCorrect,
-    isActiveStepReferenceShown,
-    isQuestionCorrect,
+    displayStepSubmittedAnswer,
+    isDisplayStepCorrect,
+    isDisplayStepReferenceShown,
+    canContinueToNextStep,
     submitStep,
+    continueToNextStep,
     showReference,
     next,
     prev,
