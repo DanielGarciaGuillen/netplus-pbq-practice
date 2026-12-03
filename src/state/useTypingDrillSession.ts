@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { isTypedAnswerCorrect } from "@/drills/typing/grading";
+import { getQuestionSteps } from "@/drills/typing/types";
 import type { TypingDrillSet } from "@/drills/typing/types";
 
 interface PersistedState {
-  answers: Record<string, string>;
-  revealed: Record<string, boolean>;
-  /** Reference/explanation peeked at before submitting — doesn't count as an answer. */
-  referenceShown: Record<string, boolean>;
+  /** Per-question: the submitted answer for each step, in order (length < steps.length mid-sequence). */
+  answers: Record<string, string[]>;
+  /** Per-question: whether "Need a reference?" was used before submitting each step, by index. */
+  referenceShown: Record<string, boolean[]>;
   currentIndex: number;
 }
 
@@ -15,18 +16,38 @@ function storageKey(drillSetId: string): string {
   return `netplus-pbq-practice:typing-drill:${drillSetId}`;
 }
 
+// A question previously had one flat answer/reference flag, not an array keyed by step — a
+// stale blob saved before multi-step questions existed would carry that old shape.
+function normalizeAnswers(raw: unknown): Record<string, string[]> {
+  if (!raw || typeof raw !== "object") return {};
+  const result: Record<string, string[]> = {};
+  for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (Array.isArray(value)) result[id] = value.filter((v): v is string => typeof v === "string");
+    else if (typeof value === "string") result[id] = [value];
+  }
+  return result;
+}
+
+function normalizeReferenceShown(raw: unknown): Record<string, boolean[]> {
+  if (!raw || typeof raw !== "object") return {};
+  const result: Record<string, boolean[]> = {};
+  for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (Array.isArray(value))
+      result[id] = value.filter((v): v is boolean => typeof v === "boolean");
+    else if (typeof value === "boolean") result[id] = [value];
+  }
+  return result;
+}
+
 function loadPersisted(drillSetId: string): PersistedState | null {
   try {
     const raw = window.localStorage.getItem(storageKey(drillSetId));
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<PersistedState>;
-    // Merge over defaults — a blob saved before `referenceShown` (or any future field)
-    // existed would otherwise come back with that key missing entirely.
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
     return {
-      answers: parsed.answers ?? {},
-      revealed: parsed.revealed ?? {},
-      referenceShown: parsed.referenceShown ?? {},
-      currentIndex: parsed.currentIndex ?? 0,
+      answers: normalizeAnswers(parsed.answers),
+      referenceShown: normalizeReferenceShown(parsed.referenceShown),
+      currentIndex: typeof parsed.currentIndex === "number" ? parsed.currentIndex : 0,
     };
   } catch {
     return null;
@@ -42,7 +63,7 @@ function savePersisted(drillSetId: string, state: PersistedState): void {
 }
 
 function initialState(): PersistedState {
-  return { answers: {}, revealed: {}, referenceShown: {}, currentIndex: 0 };
+  return { answers: {}, referenceShown: {}, currentIndex: 0 };
 }
 
 export function useTypingDrillSession(drillSet: TypingDrillSet) {
@@ -56,28 +77,60 @@ export function useTypingDrillSession(drillSet: TypingDrillSet) {
   }, [drillSet.id, state]);
 
   const currentQuestion = drillSet.questions[state.currentIndex];
-  const isRevealed = currentQuestion ? (state.revealed[currentQuestion.id] ?? false) : false;
-  const isReferenceShown = currentQuestion
-    ? (state.referenceShown[currentQuestion.id] ?? false)
-    : false;
-  const submittedAnswer = currentQuestion ? state.answers[currentQuestion.id] : undefined;
+  const steps = useMemo(
+    () => (currentQuestion ? getQuestionSteps(currentQuestion) : []),
+    [currentQuestion],
+  );
+  const stepAnswers = currentQuestion ? (state.answers[currentQuestion.id] ?? []) : [];
+  const stepReferenceShown = currentQuestion
+    ? (state.referenceShown[currentQuestion.id] ?? [])
+    : [];
 
-  const submit = useCallback(() => {
-    if (!currentQuestion) return;
-    setState((prev) => ({
-      ...prev,
-      answers: { ...prev.answers, [currentQuestion.id]: draft },
-      revealed: { ...prev.revealed, [currentQuestion.id]: true },
-    }));
-  }, [currentQuestion, draft]);
+  // Submits push onto `stepAnswers` in order, so indices below this are always answered already;
+  // this is both "which step is next" (mid-sequence) and "the last step" (once complete).
+  const activeStepIndex = Math.min(stepAnswers.length, Math.max(steps.length - 1, 0));
+  const activeStep = steps[activeStepIndex];
+  const isActiveStepAnswered = stepAnswers.length > activeStepIndex;
+  const isQuestionComplete = currentQuestion ? stepAnswers.length >= steps.length : false;
+  const activeStepSubmittedAnswer = isActiveStepAnswered ? stepAnswers[activeStepIndex] : undefined;
+  const isActiveStepReferenceShown = stepReferenceShown[activeStepIndex] ?? false;
+  const isActiveStepCorrect =
+    activeStep && activeStepSubmittedAnswer !== undefined
+      ? isTypedAnswerCorrect(activeStep, activeStepSubmittedAnswer)
+      : false;
+  const isQuestionCorrect =
+    currentQuestion && isQuestionComplete
+      ? steps.every((step, i) => isTypedAnswerCorrect(step, stepAnswers[i] ?? ""))
+      : false;
+
+  const submitStep = useCallback(() => {
+    if (!currentQuestion || isQuestionComplete) return;
+    const questionId = currentQuestion.id;
+    const submittedDraft = draft;
+    setState((prevState) => {
+      const existing = prevState.answers[questionId] ?? [];
+      return {
+        ...prevState,
+        answers: { ...prevState.answers, [questionId]: [...existing, submittedDraft] },
+      };
+    });
+    setDraft("");
+  }, [currentQuestion, draft, isQuestionComplete]);
 
   const showReference = useCallback(() => {
     if (!currentQuestion) return;
-    setState((prev) => ({
-      ...prev,
-      referenceShown: { ...prev.referenceShown, [currentQuestion.id]: true },
-    }));
-  }, [currentQuestion]);
+    const questionId = currentQuestion.id;
+    const stepIndex = activeStepIndex;
+    setState((prevState) => {
+      const existing = prevState.referenceShown[questionId] ?? [];
+      const updated = [...existing];
+      updated[stepIndex] = true;
+      return {
+        ...prevState,
+        referenceShown: { ...prevState.referenceShown, [questionId]: updated },
+      };
+    });
+  }, [currentQuestion, activeStepIndex]);
 
   const goTo = useCallback(
     (index: number) => {
@@ -93,14 +146,13 @@ export function useTypingDrillSession(drillSet: TypingDrillSet) {
 
   const retryCurrent = useCallback(() => {
     if (!currentQuestion) return;
-    setState((prev) => {
-      const answers = { ...prev.answers };
-      const revealed = { ...prev.revealed };
-      const referenceShown = { ...prev.referenceShown };
-      delete answers[currentQuestion.id];
-      delete revealed[currentQuestion.id];
-      delete referenceShown[currentQuestion.id];
-      return { ...prev, answers, revealed, referenceShown };
+    const questionId = currentQuestion.id;
+    setState((prevState) => {
+      const answers = { ...prevState.answers };
+      const referenceShown = { ...prevState.referenceShown };
+      delete answers[questionId];
+      delete referenceShown[questionId];
+      return { ...prevState, answers, referenceShown };
     });
     setDraft("");
   }, [currentQuestion]);
@@ -109,18 +161,14 @@ export function useTypingDrillSession(drillSet: TypingDrillSet) {
     let correct = 0;
     let answered = 0;
     for (const q of drillSet.questions) {
-      const answer = state.answers[q.id];
-      if (answer === undefined) continue;
+      const qSteps = getQuestionSteps(q);
+      const qAnswers = state.answers[q.id] ?? [];
+      if (qAnswers.length < qSteps.length) continue;
       answered++;
-      if (isTypedAnswerCorrect(q, answer)) correct++;
+      if (qSteps.every((step, i) => isTypedAnswerCorrect(step, qAnswers[i] ?? ""))) correct++;
     }
     return { correct, answered, total: drillSet.questions.length };
   }, [drillSet.questions, state.answers]);
-
-  const isCurrentCorrect =
-    currentQuestion && submittedAnswer !== undefined
-      ? isTypedAnswerCorrect(currentQuestion, submittedAnswer)
-      : false;
 
   return {
     currentIndex: state.currentIndex,
@@ -128,12 +176,18 @@ export function useTypingDrillSession(drillSet: TypingDrillSet) {
     totalQuestions: drillSet.questions.length,
     draft,
     setDraft,
-    submit,
-    isRevealed,
-    isReferenceShown,
+    steps,
+    stepAnswers,
+    activeStepIndex,
+    activeStep,
+    isActiveStepAnswered,
+    isQuestionComplete,
+    activeStepSubmittedAnswer,
+    isActiveStepCorrect,
+    isActiveStepReferenceShown,
+    isQuestionCorrect,
+    submitStep,
     showReference,
-    submittedAnswer,
-    isCurrentCorrect,
     next,
     prev,
     retryCurrent,

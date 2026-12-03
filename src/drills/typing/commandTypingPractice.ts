@@ -69,32 +69,37 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
       ],
     },
     {
-      id: "ipconfig-release",
-      prompt: "On Windows, release the current DHCP lease.",
-      acceptedAnswers: ["ipconfig /release"],
-      explanation:
-        "Drops the current lease and gives the adapter an empty address (0.0.0.0) until a new " +
-        "one is requested — pair with `/renew` right after to force a genuinely new lease " +
-        "instead of just refreshing the existing one.",
-      sampleOutput: [
-        "Ethernet adapter Ethernet:",
-        "   Connection-specific DNS Suffix  . :",
-        "   IPv4 Address. . . . . . . . . . . : 0.0.0.0",
-        "   Default Gateway . . . . . . . . . :",
-      ],
-    },
-    {
-      id: "ipconfig-renew",
-      prompt: "On Windows, request a new DHCP lease.",
-      acceptedAnswers: ["ipconfig /renew"],
-      explanation:
-        "Requests a lease from the DHCP server. Run `/release` first if you want to guarantee a " +
-        "fresh lease rather than just a renewal of the one you already had.",
-      sampleOutput: [
-        "Ethernet adapter Ethernet:",
-        "   IPv4 Address. . . . . . . . . . . : 192.168.1.57",
-        "   Subnet Mask . . . . . . . . . . . : 255.255.255.0",
-        "   Default Gateway . . . . . . . . . : 192.168.1.1",
+      id: "ipconfig-release-renew",
+      prompt:
+        "On Windows, force a brand-new DHCP lease: release the current one, then request a " +
+        "fresh one — two commands, in order.",
+      steps: [
+        {
+          prompt: "Step 1 — release the current DHCP lease.",
+          acceptedAnswers: ["ipconfig /release"],
+          explanation:
+            "Drops the current lease and gives the adapter an empty address (0.0.0.0) until a " +
+            "new one is requested.",
+          sampleOutput: [
+            "Ethernet adapter Ethernet:",
+            "   Connection-specific DNS Suffix  . :",
+            "   IPv4 Address. . . . . . . . . . . : 0.0.0.0",
+            "   Default Gateway . . . . . . . . . :",
+          ],
+        },
+        {
+          prompt: "Step 2 — request a new DHCP lease.",
+          acceptedAnswers: ["ipconfig /renew"],
+          explanation:
+            "Requests a lease from the DHCP server — run right after `/release` to guarantee a " +
+            "genuinely new lease rather than just a renewal of the one you already had.",
+          sampleOutput: [
+            "Ethernet adapter Ethernet:",
+            "   IPv4 Address. . . . . . . . . . . : 192.168.1.57",
+            "   Subnet Mask . . . . . . . . . . . : 255.255.255.0",
+            "   Default Gateway . . . . . . . . . : 192.168.1.1",
+          ],
+        },
       ],
     },
     {
