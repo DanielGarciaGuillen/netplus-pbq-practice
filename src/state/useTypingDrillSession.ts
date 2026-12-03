@@ -19,7 +19,15 @@ function loadPersisted(drillSetId: string): PersistedState | null {
   try {
     const raw = window.localStorage.getItem(storageKey(drillSetId));
     if (!raw) return null;
-    return JSON.parse(raw) as PersistedState;
+    const parsed = JSON.parse(raw) as Partial<PersistedState>;
+    // Merge over defaults — a blob saved before `referenceShown` (or any future field)
+    // existed would otherwise come back with that key missing entirely.
+    return {
+      answers: parsed.answers ?? {},
+      revealed: parsed.revealed ?? {},
+      referenceShown: parsed.referenceShown ?? {},
+      currentIndex: parsed.currentIndex ?? 0,
+    };
   } catch {
     return null;
   }
