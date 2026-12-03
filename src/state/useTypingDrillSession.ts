@@ -6,6 +6,8 @@ import type { TypingDrillSet } from "@/drills/typing/types";
 interface PersistedState {
   answers: Record<string, string>;
   revealed: Record<string, boolean>;
+  /** Reference/explanation peeked at before submitting — doesn't count as an answer. */
+  referenceShown: Record<string, boolean>;
   currentIndex: number;
 }
 
@@ -32,7 +34,7 @@ function savePersisted(drillSetId: string, state: PersistedState): void {
 }
 
 function initialState(): PersistedState {
-  return { answers: {}, revealed: {}, currentIndex: 0 };
+  return { answers: {}, revealed: {}, referenceShown: {}, currentIndex: 0 };
 }
 
 export function useTypingDrillSession(drillSet: TypingDrillSet) {
@@ -47,6 +49,9 @@ export function useTypingDrillSession(drillSet: TypingDrillSet) {
 
   const currentQuestion = drillSet.questions[state.currentIndex];
   const isRevealed = currentQuestion ? (state.revealed[currentQuestion.id] ?? false) : false;
+  const isReferenceShown = currentQuestion
+    ? (state.referenceShown[currentQuestion.id] ?? false)
+    : false;
   const submittedAnswer = currentQuestion ? state.answers[currentQuestion.id] : undefined;
 
   const submit = useCallback(() => {
@@ -57,6 +62,14 @@ export function useTypingDrillSession(drillSet: TypingDrillSet) {
       revealed: { ...prev.revealed, [currentQuestion.id]: true },
     }));
   }, [currentQuestion, draft]);
+
+  const showReference = useCallback(() => {
+    if (!currentQuestion) return;
+    setState((prev) => ({
+      ...prev,
+      referenceShown: { ...prev.referenceShown, [currentQuestion.id]: true },
+    }));
+  }, [currentQuestion]);
 
   const goTo = useCallback(
     (index: number) => {
@@ -100,6 +113,8 @@ export function useTypingDrillSession(drillSet: TypingDrillSet) {
     setDraft,
     submit,
     isRevealed,
+    isReferenceShown,
+    showReference,
     submittedAnswer,
     isCurrentCorrect,
     next,

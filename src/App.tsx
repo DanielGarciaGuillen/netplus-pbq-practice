@@ -13,9 +13,16 @@ import { commandTypingPracticeDrill } from "@/drills/typing/commandTypingPractic
 import { vlsmExercise } from "@/exercises/vlsm/exercise";
 import type { ScenarioEntry } from "@/scenarios";
 import { scenarios } from "@/scenarios";
+import { useDarkMode } from "@/state/useDarkMode";
 import { useScenarioSession } from "@/state/useScenarioSession";
 
 type AppMode = "scenarios" | "drills" | "typing" | "exercises";
+
+const PANEL =
+  "rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900";
+const TAB_ACTIVE_NEUTRAL = "bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900";
+const TAB_INACTIVE =
+  "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700";
 
 /**
  * Keyed by scenario.id in App so switching scenarios remounts this component,
@@ -35,10 +42,8 @@ function ScenarioView({ scenario, grade }: ScenarioEntry) {
               type="button"
               onClick={() => session.setActiveDeviceName(name)}
               className={clsx(
-                "rounded px-3 py-1 text-sm font-medium",
-                name === session.activeDeviceName
-                  ? "bg-slate-800 text-white"
-                  : "bg-slate-100 text-slate-700 hover:bg-slate-200",
+                "rounded px-3 py-1 text-sm font-medium transition-colors",
+                name === session.activeDeviceName ? TAB_ACTIVE_NEUTRAL : TAB_INACTIVE,
               )}
             >
               {name}
@@ -75,7 +80,7 @@ function ScenarioView({ scenario, grade }: ScenarioEntry) {
           />
         </div>
 
-        <div className="min-h-[220px] rounded-lg border border-slate-200 bg-white p-3">
+        <div className={clsx("min-h-[220px] p-3", PANEL)}>
           <Topology topology={scenario.topology} />
         </div>
       </div>
@@ -97,11 +102,33 @@ function ModeTab({
       type="button"
       onClick={onClick}
       className={clsx(
-        "rounded px-3 py-1 text-sm font-medium",
-        active ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200",
+        "rounded px-3 py-1 text-sm font-medium transition-colors",
+        active ? "bg-blue-600 text-white" : TAB_INACTIVE,
       )}
     >
       {children}
+    </button>
+  );
+}
+
+function DarkModeToggle({ isDark, onToggle }: { isDark: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+      title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+      className="ml-auto rounded-full border border-slate-300 p-2 text-slate-600 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+    >
+      {isDark ? (
+        <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4">
+          <path d="M12 4a1 1 0 0 1 1 1v1a1 1 0 1 1-2 0V5a1 1 0 0 1 1-1Zm0 14a1 1 0 0 1 1 1v1a1 1 0 1 1-2 0v-1a1 1 0 0 1 1-1ZM4 11a1 1 0 0 1 1 1 1 1 0 0 1-1 1H3a1 1 0 1 1 0-2Zm17 0a1 1 0 0 1 1 1 1 1 0 0 1-1 1h-1a1 1 0 1 1 0-2ZM5.64 5.64a1 1 0 0 1 1.41 0l.71.7a1 1 0 0 1-1.42 1.42l-.7-.71a1 1 0 0 1 0-1.41Zm11.6 11.6a1 1 0 0 1 1.42 0l.7.71a1 1 0 0 1-1.41 1.41l-.71-.7a1 1 0 0 1 0-1.42Zm0-11.6a1 1 0 0 1 1.41 0 1 1 0 0 1 0 1.41l-.7.71a1 1 0 1 1-1.42-1.42Zm-11.6 11.6a1 1 0 0 1 1.41 0 1 1 0 0 1 0 1.42l-.71.7a1 1 0 0 1-1.41-1.41ZM12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10Z" />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4">
+          <path d="M20.742 13.045a8.088 8.088 0 0 1-2.077.273c-4.034 0-7.3-3.252-7.3-7.265 0-1.199.294-2.33.812-3.33a.75.75 0 0 0-.86-1.05 9.06 9.06 0 1 0 10.712 11.542.75.75 0 0 0-.9-.97.75.75 0 0 0-.387.105 7.98 7.98 0 0 1-.373.191.75.75 0 0 0 .373-.496Z" />
+        </svg>
+      )}
     </button>
   );
 }
@@ -110,13 +137,16 @@ export function App() {
   const [mode, setMode] = useState<AppMode>("scenarios");
   const [scenarioIndex, setScenarioIndex] = useState(0);
   const [drillIndex, setDrillIndex] = useState(0);
+  const { isDark, toggle: toggleDark } = useDarkMode();
   const entry = scenarios[scenarioIndex];
   const drillSet = drillSets[drillIndex];
 
   return (
-    <main className="flex min-h-screen flex-col bg-slate-50">
-      <header className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white p-3">
-        <h1 className="text-lg font-semibold text-slate-900">netplus-pbq-practice</h1>
+    <main className="flex min-h-screen flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      <header className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+        <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+          netplus-pbq-practice
+        </h1>
         <nav className="ml-4 flex gap-2" aria-label="Practice mode">
           <ModeTab active={mode === "scenarios"} onClick={() => setMode("scenarios")}>
             PBQ scenarios
@@ -139,10 +169,8 @@ export function App() {
                 type="button"
                 onClick={() => setScenarioIndex(i)}
                 className={clsx(
-                  "rounded px-3 py-1 text-sm font-medium",
-                  i === scenarioIndex
-                    ? "bg-slate-800 text-white"
-                    : "bg-slate-100 text-slate-700 hover:bg-slate-200",
+                  "rounded px-3 py-1 text-sm font-medium transition-colors",
+                  i === scenarioIndex ? TAB_ACTIVE_NEUTRAL : TAB_INACTIVE,
                 )}
               >
                 {s.title.split(" — ")[0]}
@@ -158,10 +186,8 @@ export function App() {
                 type="button"
                 onClick={() => setDrillIndex(i)}
                 className={clsx(
-                  "rounded px-3 py-1 text-sm font-medium",
-                  i === drillIndex
-                    ? "bg-slate-800 text-white"
-                    : "bg-slate-100 text-slate-700 hover:bg-slate-200",
+                  "rounded px-3 py-1 text-sm font-medium transition-colors",
+                  i === drillIndex ? TAB_ACTIVE_NEUTRAL : TAB_INACTIVE,
                 )}
               >
                 {d.title}
@@ -169,6 +195,7 @@ export function App() {
             ))}
           </nav>
         ) : null}
+        <DarkModeToggle isDark={isDark} onToggle={toggleDark} />
       </header>
 
       {mode === "scenarios" ? (
@@ -178,7 +205,7 @@ export function App() {
       {mode === "drills" ? (
         <div className="grid flex-1 grid-cols-1 gap-3 p-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <DrillRunner key={drillSet.id} drillSet={drillSet} />
-          <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600">
+          <div className={clsx("p-4 text-sm text-slate-600 dark:text-slate-400", PANEL)}>
             <p>
               These drills are multiple-choice recall — not the simulated CLI. Try "Command line
               drill" to type the actual commands instead, or "PBQ scenarios" to practice the Cisco
