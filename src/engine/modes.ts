@@ -16,6 +16,8 @@ export function prompt(device: DeviceState): string {
       return `${device.hostname}(dhcp-config)#`;
     case "acl-config":
       return `${device.hostname}(config-ext-nacl)#`;
+    case "line-config":
+      return `${device.hostname}(config-line)#`;
   }
 }
 
@@ -26,6 +28,7 @@ const INTERFACE_PREFIXES: Array<[RegExp, string]> = [
   [/^gi$/i, "GigabitEthernet"],
   [/^fastethernet$/i, "FastEthernet"],
   [/^fa$/i, "FastEthernet"],
+  [/^vlan$/i, "Vlan"],
 ];
 
 /** Normalizes an interface token like "gi1/0/14" into "GigabitEthernet1/0/14". */

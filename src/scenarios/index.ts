@@ -14,6 +14,8 @@ import { hsrpStpScenario } from "./hsrp-stp/scenario";
 import { gradeHsrpStp } from "./hsrp-stp/grader";
 import { dot1xNacScenario } from "./dot1x-nac/scenario";
 import { gradeDot1xNac } from "./dot1x-nac/grader";
+import { newSwitchSetupScenario } from "./new-switch-setup/scenario";
+import { gradeNewSwitchSetup } from "./new-switch-setup/grader";
 import type { GradeFn, Scenario } from "./types";
 
 export * from "./types";
@@ -34,6 +36,8 @@ export {
   gradeHsrpStp,
   dot1xNacScenario,
   gradeDot1xNac,
+  newSwitchSetupScenario,
+  gradeNewSwitchSetup,
 };
 
 export interface ScenarioEntry {
@@ -50,4 +54,5 @@ export const scenarios: ScenarioEntry[] = [
   { scenario: vetDhcpScenario, grade: gradeVetDhcp },
   { scenario: hsrpStpScenario, grade: gradeHsrpStp },
   { scenario: dot1xNacScenario, grade: gradeDot1xNac },
+  { scenario: newSwitchSetupScenario, grade: gradeNewSwitchSetup },
 ];

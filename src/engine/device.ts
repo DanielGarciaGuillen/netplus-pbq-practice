@@ -3,6 +3,7 @@ import { canonicalizeInterfaceName } from "./modes";
 import { abbrevMatches, tokenize } from "./parser";
 import {
   showAccessLists,
+  showCdpNeighbors,
   showIpDhcpPool,
   showIpInterfaceBrief,
   showIpRoute,
@@ -14,6 +15,7 @@ import {
   showRunningConfig,
   showSpanningTree,
   showStandby,
+  showVersion,
   showVlanBrief,
 } from "./commands/show";
 import { parseVlanList } from "./vlanList";
@@ -21,6 +23,7 @@ import {
   ERR_INCOMPLETE_COMMAND,
   ERR_INVALID_INPUT,
   type AclRule,
+  type CdpNeighbor,
   type CommandResult,
   type ConfigSnapshot,
   type DeviceState,
@@ -36,11 +39,13 @@ export interface DeviceInit {
   interfaces: InterfaceState[];
   vlans?: ConfigSnapshot["vlans"];
   macTable?: MacTableEntry[];
+  cdpNeighbors?: CdpNeighbor[];
   routes?: Route[];
   dhcpPools?: ConfigSnapshot["dhcpPools"];
   dhcpExcluded?: ConfigSnapshot["dhcpExcluded"];
   acls?: ConfigSnapshot["acls"];
   spanningTreePriority?: ConfigSnapshot["spanningTreePriority"];
+  users?: ConfigSnapshot["users"];
   /** Initial live port-security/physical state, keyed by canonical interface name. */
   operStatus?: Record<string, Partial<InterfaceOperStatus>>;
 }
@@ -63,6 +68,7 @@ function cloneConfig(config: ConfigSnapshot): ConfigSnapshot {
           trunkAllowedVlans: [...iface.trunkAllowedVlans],
           ipAddress: iface.ipAddress ? { ...iface.ipAddress } : undefined,
           standby: iface.standby ? { ...iface.standby } : undefined,
+          portSecurity: iface.portSecurity ? { ...iface.portSecurity } : undefined,
         },
       ]),
     ),
@@ -78,6 +84,15 @@ function cloneConfig(config: ConfigSnapshot): ConfigSnapshot {
       Object.entries(config.acls).map(([name, rules]) => [name, rules.map((r) => ({ ...r }))]),
     ),
     spanningTreePriority: { ...config.spanningTreePriority },
+    enableSecret: config.enableSecret,
+    passwordEncryption: config.passwordEncryption,
+    bannerMotd: config.bannerMotd,
+    defaultGateway: config.defaultGateway,
+    domainName: config.domainName,
+    cryptoKeyGenerated: config.cryptoKeyGenerated,
+    users: { ...config.users },
+    vtyTransportInput: config.vtyTransportInput,
+    vtyLoginLocal: config.vtyLoginLocal,
   };
 }
 
@@ -92,6 +107,10 @@ export function createDevice(init: DeviceInit): DeviceState {
     dhcpExcluded: init.dhcpExcluded ?? [],
     acls: init.acls ?? {},
     spanningTreePriority: init.spanningTreePriority ?? {},
+    passwordEncryption: false,
+    cryptoKeyGenerated: false,
+    users: init.users ?? {},
+    vtyLoginLocal: false,
   };
   const operStatus = Object.fromEntries(
     init.interfaces.map((iface) => [
@@ -108,6 +127,7 @@ export function createDevice(init: DeviceInit): DeviceState {
     running: cloneConfig(config),
     startup: cloneConfig(config),
     macTable: init.macTable ?? [],
+    cdpNeighbors: init.cdpNeighbors ?? [],
     operStatus,
     history: [],
   };
@@ -204,6 +224,8 @@ function helpText(device: DeviceState): string {
       return "DHCP pool configuration commands:\n  network         Network number and mask for this pool\n  default-router  Default router for this pool\n  dns-server      DNS server for this pool\n  exit            Exit from DHCP pool configuration mode";
     case "acl-config":
       return "Access-list configuration commands:\n  <seq> permit|deny ...  Add or replace a rule at that sequence number\n  no <seq>               Remove a rule\n  exit                   Exit from access-list configuration mode";
+    case "line-config":
+      return "Line configuration commands:\n  transport input  Specify which protocols may connect\n  login local      Use the local username/secret database\n  exit             Exit from line configuration mode";
   }
 }
 
@@ -221,6 +243,8 @@ function dispatch(device: DeviceState, tokens: string[]): CommandResult {
       return dispatchDhcpPoolConfig(device, tokens);
     case "acl-config":
       return dispatchAclConfig(device, tokens);
+    case "line-config":
+      return dispatchLineConfig(device, tokens);
   }
 }
 
@@ -343,6 +367,12 @@ function dispatchShow(device: DeviceState, args: string[]): OutputLine[] {
   if (abbrevMatches(a, "spanning-tree")) {
     return showSpanningTree(device).map(out);
   }
+  if (abbrevMatches(a, "version")) {
+    return showVersion(device).map(out);
+  }
+  if (abbrevMatches(a, "cdp") && b && abbrevMatches(b, "neighbors")) {
+    return showCdpNeighbors(device).map(out);
+  }
   return [err(ERR_INVALID_INPUT)];
 }
 
@@ -389,9 +419,127 @@ function dispatchGlobalConfig(device: DeviceState, tokens: string[]): CommandRes
     return { device: { ...device, hostname: rest[0], running }, output: [] };
   }
 
+  if (abbrevMatches(cmd, "enable")) {
+    const [enableSub, secret] = rest;
+    if (!negate && enableSub && abbrevMatches(enableSub, "secret") && secret) {
+      return {
+        device: withRunning(device, { ...device.running, enableSecret: secret }),
+        output: [],
+      };
+    }
+    if (negate && enableSub && abbrevMatches(enableSub, "secret")) {
+      return {
+        device: withRunning(device, { ...device.running, enableSecret: undefined }),
+        output: [],
+      };
+    }
+    return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+  }
+
+  if (abbrevMatches(cmd, "service")) {
+    const [serviceSub] = rest;
+    if (serviceSub && abbrevMatches(serviceSub, "password-encryption")) {
+      return {
+        device: withRunning(device, { ...device.running, passwordEncryption: !negate }),
+        output: [],
+      };
+    }
+    return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+  }
+
+  if (!negate && abbrevMatches(cmd, "banner")) {
+    const [bannerSub, ...bannerRest] = rest;
+    if (bannerSub && abbrevMatches(bannerSub, "motd")) {
+      const joined = bannerRest.join(" ");
+      const delimiter = joined[0];
+      if (!delimiter) return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+      const closeIndex = joined.indexOf(delimiter, 1);
+      const text = closeIndex === -1 ? joined.slice(1) : joined.slice(1, closeIndex);
+      return { device: withRunning(device, { ...device.running, bannerMotd: text }), output: [] };
+    }
+    return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+  }
+  if (negate && abbrevMatches(cmd, "banner") && rest[0] && abbrevMatches(rest[0], "motd")) {
+    return {
+      device: withRunning(device, { ...device.running, bannerMotd: undefined }),
+      output: [],
+    };
+  }
+
+  if (!negate && abbrevMatches(cmd, "username")) {
+    const [name, secretKw, secret] = rest;
+    if (name && secretKw && abbrevMatches(secretKw, "secret") && secret) {
+      const users = { ...device.running.users, [name]: secret };
+      return { device: withRunning(device, { ...device.running, users }), output: [] };
+    }
+    return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+  }
+  if (negate && abbrevMatches(cmd, "username") && rest[0]) {
+    const users = { ...device.running.users };
+    delete users[rest[0]];
+    return { device: withRunning(device, { ...device.running, users }), output: [] };
+  }
+
+  if (!negate && abbrevMatches(cmd, "crypto")) {
+    const [keySub, generateSub, rsaSub] = rest;
+    if (
+      keySub &&
+      abbrevMatches(keySub, "key") &&
+      generateSub &&
+      abbrevMatches(generateSub, "generate") &&
+      rsaSub &&
+      abbrevMatches(rsaSub, "rsa")
+    ) {
+      // Real IOS refuses this until a domain name is set — the FQDN is part of the key's name.
+      if (!device.running.domainName) {
+        return { device, output: [err("% Please define a domain-name first.")] };
+      }
+      return {
+        device: withRunning(device, { ...device.running, cryptoKeyGenerated: true }),
+        output: [
+          out(
+            `The name for the keys will be: ${device.running.hostname}.${device.running.domainName}`,
+          ),
+          out("% The key modulus size is 512 bits"),
+          out("[OK]"),
+        ],
+      };
+    }
+    return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+  }
+
+  if (!negate && abbrevMatches(cmd, "line")) {
+    const [lineSub, startTok, endTok] = rest;
+    if (lineSub && abbrevMatches(lineSub, "vty") && startTok && endTok) {
+      return { device: { ...device, mode: "line-config" }, output: [] };
+    }
+    return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+  }
+
   if (abbrevMatches(cmd, "ip")) {
     const [sub, ...subRest] = rest;
     if (!sub) return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+
+    if (abbrevMatches(sub, "default-gateway")) {
+      if (negate) {
+        return {
+          device: withRunning(device, { ...device.running, defaultGateway: undefined }),
+          output: [],
+        };
+      }
+      const addr = subRest[0];
+      if (!addr) return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+      return {
+        device: withRunning(device, { ...device.running, defaultGateway: addr }),
+        output: [],
+      };
+    }
+
+    if (abbrevMatches(sub, "domain-name")) {
+      const name = subRest[0];
+      if (!name) return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+      return { device: withRunning(device, { ...device.running, domainName: name }), output: [] };
+    }
 
     if (abbrevMatches(sub, "route")) {
       if (negate) return { device, output: [err(ERR_INVALID_INPUT)] };
@@ -511,6 +659,67 @@ function dispatchInterfaceConfig(device: DeviceState, tokens: string[]): Command
     return { device: applyShutdown(device, negate), output: [] };
   }
 
+  if (!negate && abbrevMatches(cmd, "description") && rest.length > 0) {
+    const text = rest.join(" ");
+    return {
+      device: updateActiveInterfaces(device, (iface) => ({ ...iface, description: text })),
+      output: [],
+    };
+  }
+  if (negate && abbrevMatches(cmd, "description")) {
+    return {
+      device: updateActiveInterfaces(device, (iface) => ({ ...iface, description: undefined })),
+      output: [],
+    };
+  }
+
+  if (abbrevMatches(cmd, "speed")) {
+    const val = rest[0];
+    if (!val) return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+    const speed =
+      (["10", "100", "1000"] as const).find((s) => s === val) ??
+      (abbrevMatches(val, "auto") ? "auto" : undefined);
+    if (!speed) return { device, output: [err(ERR_INVALID_INPUT)] };
+    return {
+      device: updateActiveInterfaces(device, (iface) => ({ ...iface, speed })),
+      output: [],
+    };
+  }
+
+  if (abbrevMatches(cmd, "duplex")) {
+    const val = rest[0];
+    if (!val) return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+    const duplex = (["half", "full", "auto"] as const).find((d) => abbrevMatches(val, d));
+    if (!duplex) return { device, output: [err(ERR_INVALID_INPUT)] };
+    return {
+      device: updateActiveInterfaces(device, (iface) => ({ ...iface, duplex })),
+      output: [],
+    };
+  }
+
+  if (abbrevMatches(cmd, "spanning-tree")) {
+    const [stSub, bpduSub] = rest;
+    if (stSub && abbrevMatches(stSub, "portfast")) {
+      return {
+        device: updateActiveInterfaces(device, (iface) => ({
+          ...iface,
+          spanningTreePortfast: !negate,
+        })),
+        output: [],
+      };
+    }
+    if (stSub && abbrevMatches(stSub, "bpduguard") && bpduSub && abbrevMatches(bpduSub, "enable")) {
+      return {
+        device: updateActiveInterfaces(device, (iface) => ({
+          ...iface,
+          spanningTreeBpduGuard: !negate,
+        })),
+        output: [],
+      };
+    }
+    return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+  }
+
   if (abbrevMatches(cmd, "ip")) {
     const [sub, ...subRest] = rest;
     if (sub && abbrevMatches(sub, "address")) {
@@ -627,6 +836,7 @@ function dispatchInterfaceConfig(device: DeviceState, tokens: string[]): Command
           const specTokens = op === "replace" ? trunkRest.slice(1) : modifierRest;
           const spec = specTokens.join(" ");
           const vlans = parseVlanList(spec);
+          if (vlans === null) return { device, output: [err(ERR_INVALID_INPUT)] };
           return {
             device: updateActiveInterfaces(device, (iface) => {
               let next: number[];
@@ -655,7 +865,40 @@ function dispatchInterfaceConfig(device: DeviceState, tokens: string[]): Command
     }
 
     if (abbrevMatches(sub, "port-security")) {
-      return { device, output: [] };
+      const [psSub, ...psRest] = subRest;
+      if (!psSub) {
+        return {
+          device: updateActiveInterfaces(device, (iface) => ({
+            ...iface,
+            portSecurity: { enabled: !negate, ...iface.portSecurity },
+          })),
+          output: [],
+        };
+      }
+      if (abbrevMatches(psSub, "maximum") && psRest[0] && /^\d+$/.test(psRest[0])) {
+        const maximum = Number(psRest[0]);
+        return {
+          device: updateActiveInterfaces(device, (iface) => ({
+            ...iface,
+            portSecurity: { enabled: true, ...iface.portSecurity, maximum },
+          })),
+          output: [],
+        };
+      }
+      if (abbrevMatches(psSub, "violation") && psRest[0]) {
+        const violation = (["shutdown", "restrict", "protect"] as const).find((v) =>
+          abbrevMatches(psRest[0], v),
+        );
+        if (!violation) return { device, output: [err(ERR_INVALID_INPUT)] };
+        return {
+          device: updateActiveInterfaces(device, (iface) => ({
+            ...iface,
+            portSecurity: { enabled: true, ...iface.portSecurity, violation },
+          })),
+          output: [],
+        };
+      }
+      return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
     }
 
     return { device, output: [err(ERR_INVALID_INPUT)] };
@@ -811,4 +1054,53 @@ function dispatchAclConfig(device: DeviceState, tokens: string[]): CommandResult
   );
   const acls = { ...device.running.acls, [aclName]: next };
   return { device: withRunning(device, { ...device.running, acls }), output: [] };
+}
+
+function dispatchLineConfig(device: DeviceState, tokens: string[]): CommandResult {
+  const negate = tokens[0] === "no";
+  const effective = negate ? tokens.slice(1) : tokens;
+  const [cmd, ...rest] = effective;
+  if (!cmd) return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+
+  if (!negate && abbrevMatches(cmd, "exit")) {
+    return { device: { ...device, mode: "global-config" }, output: [] };
+  }
+  if (!negate && abbrevMatches(cmd, "end")) {
+    return { device: { ...device, mode: "priv-exec", activeInterfaces: [] }, output: [] };
+  }
+
+  if (abbrevMatches(cmd, "transport")) {
+    const [transportSub, protocol] = rest;
+    if (transportSub && abbrevMatches(transportSub, "input") && protocol) {
+      const match = (["ssh", "telnet", "all", "none"] as const).find((p) =>
+        abbrevMatches(protocol, p),
+      );
+      if (!match) return { device, output: [err(ERR_INVALID_INPUT)] };
+      return {
+        device: withRunning(device, { ...device.running, vtyTransportInput: match }),
+        output: [],
+      };
+    }
+    return { device, output: [err(ERR_INCOMPLETE_COMMAND)] };
+  }
+
+  if (abbrevMatches(cmd, "login")) {
+    const [loginSub] = rest;
+    if (loginSub && abbrevMatches(loginSub, "local")) {
+      return {
+        device: withRunning(device, { ...device.running, vtyLoginLocal: !negate }),
+        output: [],
+      };
+    }
+    // Plain "login" (password-based, against a single shared line password) — accepted as a
+    // no-op since this simulator only models local-database authentication.
+    return { device, output: [] };
+  }
+
+  if (!negate && abbrevMatches(cmd, "password")) {
+    // Legacy per-line password — accepted no-op; "login local" is what this simulator grades.
+    return { device, output: [] };
+  }
+
+  return { device, output: [errInvalidAtStart()] };
 }

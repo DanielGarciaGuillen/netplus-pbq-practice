@@ -23,6 +23,14 @@ describe("parseVlanList", () => {
     expect.assertions(1);
     expect(parseVlanList("10,,20")).toEqual([10, 20]);
   });
+
+  it("rejects a malformed segment instead of silently dropping it", ({ expect }) => {
+    expect.assertions(2);
+    // A typo like "20.99" (period instead of comma) must fail the whole list, not quietly
+    // become just [10] — real IOS rejects the entire command.
+    expect(parseVlanList("10,20.99")).toBeNull();
+    expect(parseVlanList("abc")).toBeNull();
+  });
 });
 
 describe("formatVlanList", () => {
@@ -40,6 +48,6 @@ describe("vlanListsEqual", () => {
 
   it("is false when a range trap expanded the list", ({ expect }) => {
     expect.assertions(1);
-    expect(vlanListsEqual(parseVlanList("10-20,99"), [10, 20, 99])).toBe(false);
+    expect(vlanListsEqual(parseVlanList("10-20,99") ?? [], [10, 20, 99])).toBe(false);
   });
 });
