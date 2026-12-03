@@ -70,6 +70,48 @@ export const commandMuscleMemoryDrill: DrillSet = {
         "`ip addr` (or `ip a`) is the current tool; ifconfig is deprecated on most distros.",
     },
     {
+      id: "hostname-command",
+      prompt: "Which command, with no arguments, just prints the local machine's hostname?",
+      options: ["hostname", "ipconfig /all", "whoami", "uname -a"],
+      correctIndex: 0,
+      explanation:
+        "`hostname` works the same way on Windows, Linux, and macOS — it just prints the " +
+        "machine name, nothing else.",
+    },
+    {
+      id: "tracert-basic",
+      prompt: "Which Windows command shows every router hop between you and a destination?",
+      options: ["tracert", "ping -t", "netstat -r", "nslookup"],
+      correctIndex: 0,
+      explanation:
+        "tracert (traceroute on Linux/macOS) lists each hop's address and round-trip time along the path.",
+    },
+    {
+      id: "route-print",
+      prompt: "Which Windows command shows (and can also add to) the local routing table?",
+      options: ["route", "arp", "netstat -b", "ipconfig /all"],
+      correctIndex: 0,
+      explanation:
+        "`route print` displays it and `route add` adds a static route — same command, different switches.",
+    },
+    {
+      id: "telnet-vs-ssh",
+      prompt:
+        "Which remote-access protocol sends credentials in plaintext and should be replaced by SSH?",
+      options: ["Telnet (TCP 23)", "SSH (TCP 22)", "RDP (TCP 3389)", "SNMP (UDP 161)"],
+      correctIndex: 0,
+      explanation:
+        "Telnet on TCP 23 has no encryption at all — everything, including the login, is sent in the clear.",
+    },
+    {
+      id: "tcpdump-basic",
+      prompt: "Which Linux command-line tool captures live packets on an interface for analysis?",
+      options: ["tcpdump", "nmap", "dig", "ss"],
+      correctIndex: 0,
+      explanation:
+        "tcpdump captures traffic in real time and can save it to a .pcap file for Wireshark.",
+    },
+    {
       id: "mtr-tool",
       prompt: "Which Linux tool gives a live, continuously-updating traceroute+ping combo?",
       options: ["dig", "mtr", "pathping", "nmap -sn"],

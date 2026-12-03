@@ -1,0 +1,110 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+
+import { isTypedAnswerCorrect } from "@/drills/typing/grading";
+import type { TypingDrillSet } from "@/drills/typing/types";
+
+interface PersistedState {
+  answers: Record<string, string>;
+  revealed: Record<string, boolean>;
+  currentIndex: number;
+}
+
+function storageKey(drillSetId: string): string {
+  return `netplus-pbq-practice:typing-drill:${drillSetId}`;
+}
+
+function loadPersisted(drillSetId: string): PersistedState | null {
+  try {
+    const raw = window.localStorage.getItem(storageKey(drillSetId));
+    if (!raw) return null;
+    return JSON.parse(raw) as PersistedState;
+  } catch {
+    return null;
+  }
+}
+
+function savePersisted(drillSetId: string, state: PersistedState): void {
+  try {
+    window.localStorage.setItem(storageKey(drillSetId), JSON.stringify(state));
+  } catch {
+    // Storage unavailable — progress just won't persist.
+  }
+}
+
+function initialState(): PersistedState {
+  return { answers: {}, revealed: {}, currentIndex: 0 };
+}
+
+export function useTypingDrillSession(drillSet: TypingDrillSet) {
+  const [state, setState] = useState<PersistedState>(
+    () => loadPersisted(drillSet.id) ?? initialState(),
+  );
+  const [draft, setDraft] = useState("");
+
+  useEffect(() => {
+    savePersisted(drillSet.id, state);
+  }, [drillSet.id, state]);
+
+  const currentQuestion = drillSet.questions[state.currentIndex];
+  const isRevealed = currentQuestion ? (state.revealed[currentQuestion.id] ?? false) : false;
+  const submittedAnswer = currentQuestion ? state.answers[currentQuestion.id] : undefined;
+
+  const submit = useCallback(() => {
+    if (!currentQuestion) return;
+    setState((prev) => ({
+      ...prev,
+      answers: { ...prev.answers, [currentQuestion.id]: draft },
+      revealed: { ...prev.revealed, [currentQuestion.id]: true },
+    }));
+  }, [currentQuestion, draft]);
+
+  const goTo = useCallback(
+    (index: number) => {
+      const clamped = Math.max(0, Math.min(index, drillSet.questions.length - 1));
+      setState((prev) => ({ ...prev, currentIndex: clamped }));
+      setDraft("");
+    },
+    [drillSet.questions.length],
+  );
+
+  const next = useCallback(() => goTo(state.currentIndex + 1), [goTo, state.currentIndex]);
+  const prev = useCallback(() => goTo(state.currentIndex - 1), [goTo, state.currentIndex]);
+
+  const restart = useCallback(() => {
+    setState(initialState());
+    setDraft("");
+  }, []);
+
+  const score = useMemo(() => {
+    let correct = 0;
+    let answered = 0;
+    for (const q of drillSet.questions) {
+      const answer = state.answers[q.id];
+      if (answer === undefined) continue;
+      answered++;
+      if (isTypedAnswerCorrect(q, answer)) correct++;
+    }
+    return { correct, answered, total: drillSet.questions.length };
+  }, [drillSet.questions, state.answers]);
+
+  const isCurrentCorrect =
+    currentQuestion && submittedAnswer !== undefined
+      ? isTypedAnswerCorrect(currentQuestion, submittedAnswer)
+      : false;
+
+  return {
+    currentIndex: state.currentIndex,
+    currentQuestion,
+    totalQuestions: drillSet.questions.length,
+    draft,
+    setDraft,
+    submit,
+    isRevealed,
+    submittedAnswer,
+    isCurrentCorrect,
+    next,
+    prev,
+    restart,
+    score,
+  };
+}

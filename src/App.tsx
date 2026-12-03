@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import { useState } from "react";
 
+import { CommandTypingDrill } from "@/components/CommandTypingDrill";
 import { DrillRunner } from "@/components/DrillRunner";
 import { GraderPanel } from "@/components/GraderPanel";
 import { Terminal } from "@/components/Terminal";
@@ -8,12 +9,13 @@ import { TicketPanel } from "@/components/TicketPanel";
 import { Topology } from "@/components/Topology";
 import { VlsmBuilder } from "@/components/VlsmBuilder";
 import { drillSets } from "@/drills";
+import { commandTypingPracticeDrill } from "@/drills/typing/commandTypingPractice";
 import { vlsmExercise } from "@/exercises/vlsm/exercise";
 import type { ScenarioEntry } from "@/scenarios";
 import { scenarios } from "@/scenarios";
 import { useScenarioSession } from "@/state/useScenarioSession";
 
-type AppMode = "scenarios" | "drills" | "exercises";
+type AppMode = "scenarios" | "drills" | "typing" | "exercises";
 
 /**
  * Keyed by scenario.id in App so switching scenarios remounts this component,
@@ -122,6 +124,9 @@ export function App() {
           <ModeTab active={mode === "drills"} onClick={() => setMode("drills")}>
             Command drills
           </ModeTab>
+          <ModeTab active={mode === "typing"} onClick={() => setMode("typing")}>
+            Command line drill
+          </ModeTab>
           <ModeTab active={mode === "exercises"} onClick={() => setMode("exercises")}>
             Exercises
           </ModeTab>
@@ -175,10 +180,17 @@ export function App() {
           <DrillRunner key={drillSet.id} drillSet={drillSet} />
           <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600">
             <p>
-              These drills are multiple-choice recall — not the simulated CLI. Switch to "PBQ
-              scenarios" to practice the Cisco IOS terminal itself.
+              These drills are multiple-choice recall — not the simulated CLI. Try "Command line
+              drill" to type the actual commands instead, or "PBQ scenarios" to practice the Cisco
+              IOS terminal itself.
             </p>
           </div>
+        </div>
+      ) : null}
+
+      {mode === "typing" ? (
+        <div className="grid flex-1 grid-cols-1 gap-3 p-3">
+          <CommandTypingDrill drillSet={commandTypingPracticeDrill} />
         </div>
       ) : null}
 
