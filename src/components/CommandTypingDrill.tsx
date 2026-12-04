@@ -125,6 +125,11 @@ export function CommandTypingDrill({ drillSet }: CommandTypingDrillProps) {
                 >
                   {result?.isCorrect ? "✓ Correct" : `✗ Not quite — "${step.acceptedAnswers[0]}"`}
                 </p>
+                {/* Wrong steps keep their explanation visible even after you've moved past them —
+                    that's the teaching moment a correct step doesn't need repeated here. */}
+                {!result?.isCorrect ? (
+                  <p className="mt-1 text-xs text-slate-400">{step.explanation}</p>
+                ) : null}
               </li>
             );
           })}
@@ -229,7 +234,12 @@ export function CommandTypingDrill({ drillSet }: CommandTypingDrillProps) {
               ? "Correct. "
               : `Not quite — try "${displayStep.acceptedAnswers[0]}". `}
           </span>
-          {displayStep.explanation}
+          {/* Wrong answers always get the full explanation — that's the teaching moment. A
+              correct answer only gets it too if the learner needed the reference to get there;
+              otherwise they already know it, so don't clutter the screen restating it. */}
+          {!session.isDisplayStepCorrect || session.isDisplayStepReferenceShown
+            ? displayStep.explanation
+            : null}
         </p>
       ) : null}
 

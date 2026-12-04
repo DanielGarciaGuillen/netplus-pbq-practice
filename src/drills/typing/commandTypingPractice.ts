@@ -5,19 +5,86 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
   title: "Type the command",
   description:
     "No multiple choice — type the actual command for each task, exactly as you'd run it. " +
-    "Case and extra spaces don't matter, but the command and its flags do. Stuck? There's a " +
-    "reference you can peek at before submitting, and a sample of what the command actually " +
-    "prints once you get it right.",
+    "Case and extra spaces don't matter, but the command and its flags do. Questions follow the " +
+    "actual troubleshooting ladder: check your own config, then the gateway, then a remote IP, " +
+    "then DNS, then the path, then routing and services — followed by the parallel Cisco " +
+    "device-side ladder (verify, diagnose, fix, secure, save). Stuck? There's a reference you " +
+    "can peek at before submitting, and a sample of what the command actually prints once you " +
+    "get it right.",
   questions: [
+    // --- Host-side troubleshooting ladder: own config, then outward one hop at a time ---
+    {
+      id: "ipconfig-all",
+      prompt:
+        "On Windows, show full IP configuration details (MAC, DHCP server, DNS server included).",
+      acceptedAnswers: ["ipconfig /all"],
+      explanation:
+        "Plain `ipconfig` only shows IP/mask/gateway per adapter. `/all` adds the adapter's " +
+        "physical (MAC) address, whether DHCP is enabled, the DHCP server's address, the DNS " +
+        "servers in use, and lease-obtained/expires times — everything you need to diagnose a " +
+        "host IP-config PBQ. Always the first step: confirm your own config is even sane before " +
+        "blaming anything downstream.",
+      sampleOutput: [
+        "Ethernet adapter Ethernet:",
+        "   Physical Address. . . . . . . . . : 00-1A-2B-3C-4D-5E",
+        "   DHCP Enabled. . . . . . . . . . . : Yes",
+        "   IPv4 Address. . . . . . . . . . . : 192.168.1.42",
+        "   Subnet Mask . . . . . . . . . . . : 255.255.255.0",
+        "   Default Gateway . . . . . . . . . : 192.168.1.1",
+        "   DHCP Server . . . . . . . . . . . : 192.168.1.1",
+        "   DNS Servers . . . . . . . . . . . : 1.1.1.1",
+      ],
+    },
+    {
+      id: "hostname-command",
+      prompt: "Print the local machine's hostname.",
+      acceptedAnswers: ["hostname"],
+      explanation:
+        "Same command, no arguments, on Windows, Linux, and macOS — it just prints the machine " +
+        "name, nothing else. Useful for quickly confirming you're on the box you think you're on.",
+      sampleOutput: ["DESKTOP-7F3K2QA"],
+    },
+    {
+      id: "ip-addr",
+      prompt: "On modern Linux, show interface IP addresses (the replacement for ifconfig).",
+      acceptedAnswers: ["ip addr", "ip a"],
+      explanation:
+        "`ip addr` (short form `ip a`) is the current tool; `ifconfig` is deprecated and missing " +
+        "entirely on many modern distros. It's part of the `ip` command family — `ip route`, " +
+        "`ip link`, etc. — which replaced the old net-tools suite.",
+      sampleOutput: [
+        "2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500",
+        "    link/ether 00:1a:2b:3c:4d:5e brd ff:ff:ff:ff:ff:ff",
+        "    inet 192.168.1.42/24 brd 192.168.1.255 scope global eth0",
+      ],
+    },
+    {
+      id: "arp-table",
+      prompt: "Show the local ARP cache (IP-to-MAC mappings).",
+      acceptedAnswers: ["arp -a"],
+      explanation:
+        "Works the same way on Windows, Linux, and macOS. Each entry shows what the host " +
+        "currently believes maps a local IP to a MAC address — the next check after your own " +
+        "config, since it confirms the local segment (the hop to your default gateway) is " +
+        "resolving correctly at Layer 2. Also useful for catching ARP spoofing (two IPs claiming " +
+        "the same MAC, or one IP's MAC changing unexpectedly).",
+      sampleOutput: [
+        "Interface: 192.168.1.42 --- 0xb",
+        "  Internet Address      Physical Address      Type",
+        "  192.168.1.1           aa-bb-cc-dd-ee-ff      dynamic",
+        "  192.168.1.254         11-22-33-44-55-66      dynamic",
+      ],
+    },
     {
       id: "ping-host",
       prompt: "Send a basic ICMP ping to 8.8.8.8.",
       acceptedAnswers: ["ping 8.8.8.8"],
       explanation:
         "`ping` sends ICMP Echo Request packets and waits for Echo Reply. On Windows it sends 4 " +
-        "by default and stops; on Linux/macOS it runs until you Ctrl+C. It's the first rung of " +
-        "the troubleshooting ladder: loopback, own IP, gateway, then a remote IP, then a remote " +
-        "name — each step isolates where connectivity actually breaks.",
+        "by default and stops; on Linux/macOS it runs until you Ctrl+C. This is the next rung of " +
+        "the troubleshooting ladder after your own config and the local ARP cache: ping the " +
+        "gateway first, then a remote IP like this one, then a remote name — each step isolates " +
+        "where connectivity actually breaks.",
       sampleOutput: [
         "Pinging 8.8.8.8 with 32 bytes of data:",
         "Reply from 8.8.8.8: bytes=32 time=14ms TTL=117",
@@ -48,107 +115,14 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
       ],
     },
     {
-      id: "ipconfig-all",
-      prompt:
-        "On Windows, show full IP configuration details (MAC, DHCP server, DNS server included).",
-      acceptedAnswers: ["ipconfig /all"],
-      explanation:
-        "Plain `ipconfig` only shows IP/mask/gateway per adapter. `/all` adds the adapter's " +
-        "physical (MAC) address, whether DHCP is enabled, the DHCP server's address, the DNS " +
-        "servers in use, and lease-obtained/expires times — everything you need to diagnose a " +
-        "host IP-config PBQ.",
-      sampleOutput: [
-        "Ethernet adapter Ethernet:",
-        "   Physical Address. . . . . . . . . : 00-1A-2B-3C-4D-5E",
-        "   DHCP Enabled. . . . . . . . . . . : Yes",
-        "   IPv4 Address. . . . . . . . . . . : 192.168.1.42",
-        "   Subnet Mask . . . . . . . . . . . : 255.255.255.0",
-        "   Default Gateway . . . . . . . . . : 192.168.1.1",
-        "   DHCP Server . . . . . . . . . . . : 192.168.1.1",
-        "   DNS Servers . . . . . . . . . . . : 1.1.1.1",
-      ],
-    },
-    {
-      id: "ipconfig-release-renew",
-      prompt:
-        "On Windows, force a brand-new DHCP lease: release the current one, then request a " +
-        "fresh one — two commands, in order.",
-      steps: [
-        {
-          prompt: "Step 1 — release the current DHCP lease.",
-          acceptedAnswers: ["ipconfig /release"],
-          explanation:
-            "Drops the current lease and gives the adapter an empty address (0.0.0.0) until a " +
-            "new one is requested.",
-          sampleOutput: [
-            "Ethernet adapter Ethernet:",
-            "   Connection-specific DNS Suffix  . :",
-            "   IPv4 Address. . . . . . . . . . . : 0.0.0.0",
-            "   Default Gateway . . . . . . . . . :",
-          ],
-        },
-        {
-          prompt: "Step 2 — request a new DHCP lease.",
-          acceptedAnswers: ["ipconfig /renew"],
-          explanation:
-            "Requests a lease from the DHCP server — run right after `/release` to guarantee a " +
-            "genuinely new lease rather than just a renewal of the one you already had.",
-          sampleOutput: [
-            "Ethernet adapter Ethernet:",
-            "   IPv4 Address. . . . . . . . . . . : 192.168.1.57",
-            "   Subnet Mask . . . . . . . . . . . : 255.255.255.0",
-            "   Default Gateway . . . . . . . . . : 192.168.1.1",
-          ],
-        },
-      ],
-    },
-    {
-      id: "ipconfig-flushdns",
-      prompt: "On Windows, clear the local DNS resolver cache.",
-      acceptedAnswers: ["ipconfig /flushdns"],
-      explanation:
-        "Forces the next lookup to go back to the DNS server instead of using a cached answer — " +
-        "useful right after a DNS record change, since a stale cached entry would otherwise keep " +
-        "resolving to the old value until its TTL expires.",
-      sampleOutput: [
-        "Windows IP Configuration",
-        "",
-        "Successfully flushed the DNS Resolver Cache.",
-      ],
-    },
-    {
-      id: "ip-addr",
-      prompt: "On modern Linux, show interface IP addresses (the replacement for ifconfig).",
-      acceptedAnswers: ["ip addr", "ip a"],
-      explanation:
-        "`ip addr` (short form `ip a`) is the current tool; `ifconfig` is deprecated and missing " +
-        "entirely on many modern distros. It's part of the `ip` command family — `ip route`, " +
-        "`ip link`, etc. — which replaced the old net-tools suite.",
-      sampleOutput: [
-        "2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500",
-        "    link/ether 00:1a:2b:3c:4d:5e brd ff:ff:ff:ff:ff:ff",
-        "    inet 192.168.1.42/24 brd 192.168.1.255 scope global eth0",
-      ],
-    },
-    {
-      id: "ip-route-show",
-      prompt: "On Linux, show the local routing table.",
-      acceptedAnswers: ["ip route"],
-      explanation:
-        "Lists routes the same way `route print` does on Windows — default route, directly " +
-        "connected networks, and any static routes you've added.",
-      sampleOutput: [
-        "default via 192.168.1.1 dev eth0",
-        "192.168.1.0/24 dev eth0 proto kernel scope link src 192.168.1.42",
-      ],
-    },
-    {
       id: "nslookup-domain",
       prompt: "Look up the DNS record for example.com (basic form, works on Windows and Linux).",
       acceptedAnswers: ["nslookup example.com"],
       explanation:
-        "nslookup is the cross-platform DNS query tool — it ships on Windows by default, unlike " +
-        "dig and host, which are Linux/macOS-only.",
+        "If `ping 8.8.8.8` works but `ping example.com` doesn't, the fault is isolated to name " +
+        "resolution — that's exactly when you reach for this. nslookup is the cross-platform DNS " +
+        "query tool — it ships on Windows by default, unlike dig and host, which are " +
+        "Linux/macOS-only.",
       sampleOutput: [
         "Server:  resolver1.example.net",
         "Address:  192.168.1.1",
@@ -198,8 +172,10 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
       prompt: "On Windows, trace the router path to example.com.",
       acceptedAnswers: ["tracert example.com"],
       explanation:
-        "Sends packets with increasing TTL so each router along the path has to respond once, " +
-        "revealing every hop. traceroute is the Linux/macOS equivalent — different name, same idea.",
+        "If a plain ping fails partway (works to some hops, not others), trace exactly where the " +
+        "path breaks. Sends packets with increasing TTL so each router along the path has to " +
+        "respond once, revealing every hop. traceroute is the Linux/macOS equivalent — different " +
+        "name, same idea.",
       sampleOutput: [
         "Tracing route to example.com [93.184.216.34]",
         "over a maximum of 30 hops:",
@@ -227,9 +203,9 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
       prompt: "On Windows, trace the path to example.com with per-hop packet-loss statistics.",
       acceptedAnswers: ["pathping example.com"],
       explanation:
-        "pathping combines tracert and a sustained ping — it runs longer than tracert, but adds " +
-        "a loss percentage at each hop, which pinpoints exactly which hop is dropping packets " +
-        "instead of just listing the path.",
+        "When tracert shows a path but you suspect intermittent loss rather than a hard break, " +
+        "pathping combines tracert and a sustained ping — it runs longer, but adds a loss " +
+        "percentage at each hop, pinpointing exactly which hop is dropping packets.",
       sampleOutput: [
         "Tracing route to example.com [93.184.216.34]",
         "over a maximum of 30 hops:",
@@ -262,18 +238,30 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
       ],
     },
     {
-      id: "arp-table",
-      prompt: "Show the local ARP cache (IP-to-MAC mappings).",
-      acceptedAnswers: ["arp -a"],
+      id: "ip-route-show",
+      prompt: "On Linux, show the local routing table.",
+      acceptedAnswers: ["ip route"],
       explanation:
-        "Works the same way on Windows, Linux, and macOS. Each entry shows what the host " +
-        "currently believes maps a local IP to a MAC address — useful for catching ARP spoofing " +
-        "(two IPs claiming the same MAC, or one IP's MAC changing unexpectedly).",
+        "Once you know where the path breaks, confirm the host's own routing table actually has " +
+        "a route out — a missing or wrong route is a common reason traffic goes nowhere. Lists " +
+        "routes the same way `route print` does on Windows — default route, directly connected " +
+        "networks, and any static routes you've added.",
       sampleOutput: [
-        "Interface: 192.168.1.42 --- 0xb",
-        "  Internet Address      Physical Address      Type",
-        "  192.168.1.1           aa-bb-cc-dd-ee-ff      dynamic",
-        "  192.168.1.254         11-22-33-44-55-66      dynamic",
+        "default via 192.168.1.1 dev eth0",
+        "192.168.1.0/24 dev eth0 proto kernel scope link src 192.168.1.42",
+      ],
+    },
+    {
+      id: "route-print",
+      prompt: "On Windows, display the local routing table.",
+      acceptedAnswers: ["route print"],
+      explanation:
+        "The Windows equivalent of Linux's `ip route` (or the older `route -n`). `route add` " +
+        "adds a static route the same way `ip route add` does on Linux.",
+      sampleOutput: [
+        "Network Destination        Netmask          Gateway       Interface",
+        "          0.0.0.0          0.0.0.0      192.168.1.1   192.168.1.42",
+        "      192.168.1.0    255.255.255.0         On-link   192.168.1.42",
       ],
     },
     {
@@ -282,9 +270,10 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
         "On Windows, list all active connections and listening ports, numerically (no name lookups).",
       acceptedAnswers: ["netstat -an"],
       explanation:
-        "-a shows all connections and listeners; -n keeps addresses and ports numeric instead of " +
-        "resolving them to names, which is both faster and avoids DNS noise while you're " +
-        "troubleshooting.",
+        'Once general connectivity and routing check out, a "can\'t reach this one service" ' +
+        "complaint means checking what's actually listening. -a shows all connections and " +
+        "listeners; -n keeps addresses and ports numeric instead of resolving them to names, " +
+        "which is both faster and avoids DNS noise while you're troubleshooting.",
       sampleOutput: [
         "Proto  Local Address          Foreign Address        State",
         "TCP    0.0.0.0:135            0.0.0.0:0              LISTENING",
@@ -320,52 +309,14 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
       ],
     },
     {
-      id: "hostname-command",
-      prompt: "Print the local machine's hostname.",
-      acceptedAnswers: ["hostname"],
-      explanation:
-        "Same command, no arguments, on Windows, Linux, and macOS — it just prints the machine " +
-        "name, nothing else. Useful for quickly confirming you're on the box you think you're on.",
-      sampleOutput: ["DESKTOP-7F3K2QA"],
-    },
-    {
-      id: "route-print",
-      prompt: "On Windows, display the local routing table.",
-      acceptedAnswers: ["route print"],
-      explanation:
-        "The Windows equivalent of Linux's `ip route` (or the older `route -n`). `route add` " +
-        "adds a static route the same way `ip route add` does on Linux.",
-      sampleOutput: [
-        "Network Destination        Netmask          Gateway       Interface",
-        "          0.0.0.0          0.0.0.0      192.168.1.1   192.168.1.42",
-        "      192.168.1.0    255.255.255.0         On-link   192.168.1.42",
-      ],
-    },
-    {
-      id: "telnet-port",
-      prompt: "Open a Telnet session to 192.168.1.1 on port 23.",
-      acceptedAnswers: ["telnet 192.168.1.1 23", "telnet 192.168.1.1"],
-      explanation:
-        "Port 23 is Telnet's default, so it can be omitted. Telnet sends everything — including " +
-        "the login — in plaintext, which is exactly why SSH (TCP 22, encrypted) replaced it for " +
-        "real administrative access; Telnet still shows up on the exam as the classic " +
-        "insecure-protocol example.",
-      sampleOutput: [
-        "Trying 192.168.1.1...",
-        "Connected to 192.168.1.1.",
-        "Escape character is '^]'.",
-        "",
-        "Username: ",
-      ],
-    },
-    {
       id: "tcpdump-interface",
       prompt: "On Linux, capture live packets on interface eth0.",
       acceptedAnswers: ["tcpdump -i eth0"],
       explanation:
-        "-i selects the capture interface. Add a filter like `port 80` to narrow it down, or " +
-        "`-w file.pcap` to save the capture and open it later in Wireshark instead of reading raw " +
-        "terminal output.",
+        "When the port-level check still doesn't explain it, go one level deeper and capture the " +
+        "actual packets. -i selects the capture interface. Add a filter like `port 80` to narrow " +
+        "it down, or `-w file.pcap` to save the capture and open it later in Wireshark instead of " +
+        "reading raw terminal output.",
       sampleOutput: [
         "listening on eth0, link-type EN10MB",
         "14:02:11.118273 IP 192.168.1.42.51000 > 93.184.216.34.443: Flags [S]",
@@ -377,14 +328,148 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
       prompt: "Scan host 192.168.1.10 for just ports 22, 80, and 443 with nmap.",
       acceptedAnswers: ["nmap -p 22,80,443 192.168.1.10"],
       explanation:
-        "-p takes an explicit port list instead of scanning nmap's default common-port set — " +
-        "faster and quieter when you already know which services you're checking for. -sV adds " +
-        "version detection, -O guesses the OS, -sn does host discovery only (no port scan at all).",
+        "To check from the OTHER side — which ports a remote host actually has open, rather than " +
+        "what your own machine is listening on — nmap is the tool. -p takes an explicit port " +
+        "list instead of scanning nmap's default common-port set — faster and quieter when you " +
+        "already know which services you're checking for. -sV adds version detection, -O guesses " +
+        "the OS, -sn does host discovery only (no port scan at all).",
       sampleOutput: [
         "PORT    STATE SERVICE",
         "22/tcp  open  ssh",
         "80/tcp  open  http",
         "443/tcp open  https",
+      ],
+    },
+    {
+      id: "telnet-port",
+      prompt: "Open a Telnet session to 192.168.1.1 on port 23.",
+      acceptedAnswers: ["telnet 192.168.1.1 23", "telnet 192.168.1.1"],
+      explanation:
+        "A quick manual way to test whether one specific TCP port is actually open and " +
+        "answering, independent of what service is supposed to be there. Port 23 is Telnet's " +
+        "default, so it can be omitted. Telnet sends everything — including the login — in " +
+        "plaintext, which is exactly why SSH (TCP 22, encrypted) replaced it for real " +
+        "administrative access; Telnet still shows up on the exam as the classic " +
+        "insecure-protocol example.",
+      sampleOutput: [
+        "Trying 192.168.1.1...",
+        "Connected to 192.168.1.1.",
+        "Escape character is '^]'.",
+        "",
+        "Username: ",
+      ],
+    },
+    {
+      id: "ipconfig-release-renew",
+      prompt:
+        "On Windows, force a brand-new DHCP lease: release the current one, then request a " +
+        "fresh one — two commands, in order.",
+      steps: [
+        {
+          prompt: "Step 1 — release the current DHCP lease.",
+          acceptedAnswers: ["ipconfig /release"],
+          explanation:
+            "Once a bad DHCP-assigned config is the diagnosed cause, this is the fix. Drops the " +
+            "current lease and gives the adapter an empty address (0.0.0.0) until a new one is " +
+            "requested.",
+          sampleOutput: [
+            "Ethernet adapter Ethernet:",
+            "   Connection-specific DNS Suffix  . :",
+            "   IPv4 Address. . . . . . . . . . . : 0.0.0.0",
+            "   Default Gateway . . . . . . . . . :",
+          ],
+        },
+        {
+          prompt: "Step 2 — request a new DHCP lease.",
+          acceptedAnswers: ["ipconfig /renew"],
+          explanation:
+            "Requests a lease from the DHCP server — run right after `/release` to guarantee a " +
+            "genuinely new lease rather than just a renewal of the one you already had.",
+          sampleOutput: [
+            "Ethernet adapter Ethernet:",
+            "   IPv4 Address. . . . . . . . . . . : 192.168.1.57",
+            "   Subnet Mask . . . . . . . . . . . : 255.255.255.0",
+            "   Default Gateway . . . . . . . . . : 192.168.1.1",
+          ],
+        },
+      ],
+    },
+    {
+      id: "ipconfig-flushdns",
+      prompt: "On Windows, clear the local DNS resolver cache.",
+      acceptedAnswers: ["ipconfig /flushdns"],
+      explanation:
+        "The fix once a stale cached DNS answer is the diagnosed cause (e.g. right after a DNS " +
+        "record change). Forces the next lookup to go back to the DNS server instead of using a " +
+        "cached answer — otherwise a stale entry keeps resolving to the old value until its TTL " +
+        "expires.",
+      sampleOutput: [
+        "Windows IP Configuration",
+        "",
+        "Successfully flushed the DNS Resolver Cache.",
+      ],
+    },
+
+    // --- Cisco device-side ladder: verify baseline, diagnose, fix, secure, then save ---
+    {
+      id: "show-version",
+      prompt: "On a Cisco device, show the IOS version and system uptime.",
+      acceptedAnswers: ["show version"],
+      explanation:
+        "The first thing to check on any device-side investigation — confirms exactly which IOS " +
+        "image is running and how long it's been up, before assuming a feature/bug is present on " +
+        "this device's software.",
+      sampleOutput: [
+        "Cisco IOS Software, C2960 Software (C2960-LANBASEK9-M), Version 15.2(7)E3",
+        "SW1 uptime is 3 weeks, 2 days, 4 hours, 12 minutes",
+      ],
+    },
+    {
+      id: "show-running-config",
+      prompt: "On a Cisco device, display the current active (running) configuration.",
+      acceptedAnswers: ["show running-config"],
+      explanation:
+        "The baseline for any device-side fix — see exactly what's configured right now before " +
+        "changing anything. Running-config is live and in effect, but unsaved — it's lost on " +
+        "reload unless you copy it to startup-config. This is the classic PBQ trap: a fix that " +
+        "works live but silently disappears after a reload.",
+      sampleOutput: [
+        "Building configuration...",
+        "",
+        "hostname SW1",
+        "!",
+        "interface GigabitEthernet1/0/1",
+        " switchport mode access",
+        " switchport access vlan 10",
+        "!",
+        "end",
+      ],
+    },
+    {
+      id: "show-ip-interface-brief",
+      prompt:
+        "On a Cisco device, show every interface's IP address and up/down status at a glance.",
+      acceptedAnswers: ["show ip interface brief"],
+      explanation:
+        "The fastest way to see which interfaces have an IP and whether they're up/up — much " +
+        "quicker to scan than `show running-config` when you just need a status overview.",
+      sampleOutput: [
+        "Interface              IP-Address      OK? Method Status                Protocol",
+        "GigabitEthernet0/0     10.40.0.1       YES unset  up                    up",
+        "GigabitEthernet0/1     unassigned      YES unset  administratively down down",
+      ],
+    },
+    {
+      id: "show-interfaces-status",
+      prompt: "On a Cisco switch, show every port's VLAN, speed, and duplex in one table.",
+      acceptedAnswers: ["show interfaces status"],
+      explanation:
+        'One line per port: connected/notconnect/disabled, VLAN (or "trunk"), duplex, and ' +
+        "speed — the standard first move when triaging a batch of switch ports.",
+      sampleOutput: [
+        "Port      Name                 Status       Vlan       Duplex  Speed Type",
+        "Gi1/0/1                        connected    10         auto    auto  10/100/1000BaseTX",
+        "Gi1/0/14                       notconnect   1          auto    auto  10/100/1000BaseTX",
       ],
     },
     {
@@ -417,78 +502,6 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
       ],
     },
     {
-      id: "show-running-config",
-      prompt: "On a Cisco device, display the current active (running) configuration.",
-      acceptedAnswers: ["show running-config"],
-      explanation:
-        "Running-config is live and in effect right now, but unsaved — it's lost on reload " +
-        "unless you copy it to startup-config. This is the classic PBQ trap: a fix that works " +
-        "live but silently disappears after a reload.",
-      sampleOutput: [
-        "Building configuration...",
-        "",
-        "hostname SW1",
-        "!",
-        "interface GigabitEthernet1/0/1",
-        " switchport mode access",
-        " switchport access vlan 10",
-        "!",
-        "end",
-      ],
-    },
-    {
-      id: "show-ip-route",
-      prompt: "On a Cisco router, display the IP routing table.",
-      acceptedAnswers: ["show ip route"],
-      explanation:
-        "Lists known routes, their source (C = connected, S = static, etc.), and the gateway of " +
-        'last resort — "Gateway of last resort is not set" is the telltale sign of a missing ' +
-        "default route.",
-      sampleOutput: [
-        "Gateway of last resort is 203.0.113.1 to network 0.0.0.0",
-        "",
-        "S*   0.0.0.0/0 [1/0] via 203.0.113.1",
-        "C    10.40.0.0/24 is directly connected, GigabitEthernet0/0",
-      ],
-    },
-    {
-      id: "copy-run-start",
-      prompt: "On a Cisco device, save the running configuration so it survives a reload.",
-      acceptedAnswers: ["copy running-config startup-config", "write memory", "write"],
-      explanation:
-        "Any of these copies running-config to startup-config. Without this step, a change that " +
-        "looks correct in `show running-config` is gone the moment the device reloads — one of " +
-        "the most common PBQ grading traps.",
-      sampleOutput: ["Destination filename [startup-config]?", "Building configuration...", "[OK]"],
-    },
-    {
-      id: "show-ip-interface-brief",
-      prompt:
-        "On a Cisco device, show every interface's IP address and up/down status at a glance.",
-      acceptedAnswers: ["show ip interface brief"],
-      explanation:
-        "The fastest way to see which interfaces have an IP and whether they're up/up — much " +
-        "quicker to scan than `show running-config` when you just need a status overview.",
-      sampleOutput: [
-        "Interface              IP-Address      OK? Method Status                Protocol",
-        "GigabitEthernet0/0     10.40.0.1       YES unset  up                    up",
-        "GigabitEthernet0/1     unassigned      YES unset  administratively down down",
-      ],
-    },
-    {
-      id: "show-interfaces-status",
-      prompt: "On a Cisco switch, show every port's VLAN, speed, and duplex in one table.",
-      acceptedAnswers: ["show interfaces status"],
-      explanation:
-        'One line per port: connected/notconnect/disabled, VLAN (or "trunk"), duplex, and ' +
-        "speed — the standard first move when triaging a batch of switch ports.",
-      sampleOutput: [
-        "Port      Name                 Status       Vlan       Duplex  Speed Type",
-        "Gi1/0/1                        connected    10         auto    auto  10/100/1000BaseTX",
-        "Gi1/0/14                       notconnect   1          auto    auto  10/100/1000BaseTX",
-      ],
-    },
-    {
       id: "show-cdp-neighbors",
       prompt: "On a Cisco device, list directly-connected Cisco neighbors (discovered via CDP).",
       acceptedAnswers: ["show cdp neighbors"],
@@ -504,15 +517,18 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
       ],
     },
     {
-      id: "show-version",
-      prompt: "On a Cisco device, show the IOS version and system uptime.",
-      acceptedAnswers: ["show version"],
+      id: "show-ip-route",
+      prompt: "On a Cisco router, display the IP routing table.",
+      acceptedAnswers: ["show ip route"],
       explanation:
-        "Confirms exactly which IOS image is running and how long it's been up — the first " +
-        "thing to check before assuming a feature/bug is present on this device's software.",
+        "The Layer-3 check once Layer-2 (VLANs, MAC table, CDP) looks right. Lists known routes, " +
+        "their source (C = connected, S = static, etc.), and the gateway of last resort — " +
+        '"Gateway of last resort is not set" is the telltale sign of a missing default route.',
       sampleOutput: [
-        "Cisco IOS Software, C2960 Software (C2960-LANBASEK9-M), Version 15.2(7)E3",
-        "SW1 uptime is 3 weeks, 2 days, 4 hours, 12 minutes",
+        "Gateway of last resort is 203.0.113.1 to network 0.0.0.0",
+        "",
+        "S*   0.0.0.0/0 [1/0] via 203.0.113.1",
+        "C    10.40.0.0/24 is directly connected, GigabitEthernet0/0",
       ],
     },
     {
@@ -520,8 +536,9 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
       prompt: "Assign the current interface to access VLAN 40.",
       acceptedAnswers: ["switchport access vlan 40"],
       explanation:
-        "Sets the one VLAN an access port carries — the single most common switch-config " +
-        "command on the exam, usually paired with `switchport mode access` first.",
+        "Once diagnosis points at a VLAN misassignment, this is the fix. Sets the one VLAN an " +
+        "access port carries — the single most common switch-config command on the exam, " +
+        "usually paired with `switchport mode access` first.",
     },
     {
       id: "switchport-trunk-allowed-vlan",
@@ -531,14 +548,6 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
         'Commas separate discrete VLANs; a dash means a range instead — "10-20,30" is NOT the ' +
         'same as "10,20,30", it opens every VLAN from 10 through 20 plus 30. This exact mixup ' +
         "is one of the most common PBQ traps.",
-    },
-    {
-      id: "interface-description",
-      prompt: 'Label the current interface with the description "Printer-Warehouse".',
-      acceptedAnswers: ["description Printer-Warehouse"],
-      explanation:
-        "Pure documentation — doesn't affect traffic at all, but makes `show running-config` " +
-        "and `show interfaces status` self-explanatory to the next person who looks at this port.",
     },
     {
       id: "vlan-create-and-name",
@@ -558,6 +567,14 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
             "makes `show vlan brief` far easier to read than a column of bare numbers.",
         },
       ],
+    },
+    {
+      id: "interface-description",
+      prompt: 'Label the current interface with the description "Printer-Warehouse".',
+      acceptedAnswers: ["description Printer-Warehouse"],
+      explanation:
+        "Pure documentation — doesn't affect traffic at all, but makes `show running-config` " +
+        "and `show interfaces status` self-explanatory to the next person who looks at this port.",
     },
     {
       id: "basic-device-identity",
@@ -669,6 +686,16 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
             "BPDU Guard err-disables it immediately, protecting the rest of the topology.",
         },
       ],
+    },
+    {
+      id: "copy-run-start",
+      prompt: "On a Cisco device, save the running configuration so it survives a reload.",
+      acceptedAnswers: ["copy running-config startup-config", "write memory", "write"],
+      explanation:
+        "Always the last step of any device-side fix. Any of these copies running-config to " +
+        "startup-config. Without this step, a change that looks correct in `show running-config` " +
+        "is gone the moment the device reloads — one of the most common PBQ grading traps.",
+      sampleOutput: ["Destination filename [startup-config]?", "Building configuration...", "[OK]"],
     },
   ],
 };
