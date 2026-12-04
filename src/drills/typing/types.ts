@@ -9,6 +9,12 @@ export interface TypingDrillStep {
   /** Illustrative example output shown after a correct answer — representative, not a live simulation. */
   sampleOutput?: string[];
   /**
+   * What the output's fields actually mean, shown alongside it after a correct answer — reading
+   * a result is as much a tested skill as recalling the command. Only worth setting when the
+   * output has non-obvious fields; trivial one-line output doesn't need it.
+   */
+  outputExplanation?: string;
+  /**
    * If set, this step's output is a REAL live DNS-over-HTTPS lookup instead of a static
    * sample — the one command family a browser can genuinely execute (it's just an HTTPS fetch).
    */

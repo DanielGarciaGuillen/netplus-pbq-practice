@@ -34,6 +34,12 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
         "   DHCP Server . . . . . . . . . . . : 192.168.1.1",
         "   DNS Servers . . . . . . . . . . . : 1.1.1.1",
       ],
+      outputExplanation:
+        "Physical Address is the NIC's MAC. DHCP Enabled: Yes means this address was leased, " +
+        "not statically set. IPv4 Address/Subnet Mask is this host's address and network size. " +
+        "Default Gateway is the router this host sends off-subnet traffic to. DHCP Server and " +
+        "DNS Servers are who issued the lease and who resolves names — if either is wrong or " +
+        "missing, that's your diagnosis right there.",
     },
     {
       id: "hostname-command",
@@ -57,6 +63,11 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
         "    link/ether 00:1a:2b:3c:4d:5e brd ff:ff:ff:ff:ff:ff",
         "    inet 192.168.1.42/24 brd 192.168.1.255 scope global eth0",
       ],
+      outputExplanation:
+        '"2: eth0" is the interface index and name; UP inside the <...> flags means the link ' +
+        "is active (a down interface would show no UP flag at all). link/ether is the MAC " +
+        "address. inet is this host's IPv4 address written as address/prefix-length (/24 = " +
+        "255.255.255.0), followed by the subnet's broadcast address.",
     },
     {
       id: "arp-table",
@@ -74,6 +85,11 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
         "  192.168.1.1           aa-bb-cc-dd-ee-ff      dynamic",
         "  192.168.1.254         11-22-33-44-55-66      dynamic",
       ],
+      outputExplanation:
+        "Each row maps one local IP to the MAC address this host currently believes owns it. " +
+        '"dynamic" means it was learned automatically and will expire; "static" entries (not ' +
+        "shown here) were configured by hand and never expire. Two different IPs showing the " +
+        "same MAC, or one IP's MAC changing between checks, is the signature of ARP spoofing.",
     },
     {
       id: "ping-host",
@@ -131,6 +147,11 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
         "Name:    example.com",
         "Address: 93.184.216.34",
       ],
+      outputExplanation:
+        '"Server"/"Address" at the top is which DNS resolver answered — not the domain\'s own ' +
+        'server. "Non-authoritative answer" means that resolver answered from its cache rather ' +
+        "than querying the domain's authoritative nameserver directly — normal and expected for " +
+        "almost every lookup. The final Address is the actual IP the name resolves to.",
       liveDnsQuery: { domain: "example.com" },
     },
     {
@@ -148,6 +169,11 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
         ";; Query time: 23 msec",
         ";; SERVER: 192.168.1.1#53(192.168.1.1)",
       ],
+      outputExplanation:
+        "ANSWER SECTION shows: name, TTL (seconds this answer may be cached before it must be " +
+        "re-queried), record class (IN = Internet), record type (A = IPv4 address), and the " +
+        "data itself. Query time and SERVER at the bottom tell you how long the lookup took and " +
+        "which resolver actually answered.",
       liveDnsQuery: { domain: "example.com" },
     },
     {
@@ -184,6 +210,11 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
         "  3   14 ms   13 ms   14 ms  93.184.216.34",
         "Trace complete.",
       ],
+      outputExplanation:
+        "Each numbered line is one router hop, with three round-trip times (one per probe) — " +
+        "a hop showing `*` instead of a time means that router didn't respond, which isn't " +
+        "necessarily a failure (some routers are configured not to reply), but a hop where " +
+        "every later hop also times out usually means the path breaks there.",
     },
     {
       id: "traceroute-linux",
@@ -220,6 +251,10 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
         "  2  12ms     0/ 100 =  0%     0/ 100 =  0%     10.10.0.1",
         "  3  14ms     2/ 100 =  2%     2/ 100 =  2%     93.184.216.34",
       ],
+      outputExplanation:
+        '"This Node/Link" loss is the key column — it isolates loss introduced AT that specific ' +
+        'hop, as opposed to "Source to Here" loss which accumulates and can make a perfectly ' +
+        "healthy later hop look bad just because an earlier one is dropping packets.",
     },
     {
       id: "mtr-linux",
@@ -250,6 +285,12 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
         "default via 192.168.1.1 dev eth0",
         "192.168.1.0/24 dev eth0 proto kernel scope link src 192.168.1.42",
       ],
+      outputExplanation:
+        '"default via X" is the route used for anything not matching a more specific entry — ' +
+        "a missing default line (and nothing else that covers the destination) is exactly why " +
+        "traffic to the internet goes nowhere while local-subnet traffic works fine. The second " +
+        "line is the directly-connected local network, learned automatically from this " +
+        "interface's own IP/mask.",
     },
     {
       id: "route-print",
@@ -263,6 +304,10 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
         "          0.0.0.0          0.0.0.0      192.168.1.1   192.168.1.42",
         "      192.168.1.0    255.255.255.0         On-link   192.168.1.42",
       ],
+      outputExplanation:
+        'The 0.0.0.0/0.0.0.0 row is the default route — "any destination not otherwise matched" ' +
+        '— pointing at the gateway. "On-link" (instead of a gateway IP) means that network is ' +
+        "directly reachable on this interface with no router hop needed.",
     },
     {
       id: "netstat-listening",
@@ -280,6 +325,11 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
         "TCP    192.168.1.42:51000     93.184.216.34:443      ESTABLISHED",
         "UDP    0.0.0.0:68             *:*",
       ],
+      outputExplanation:
+        "LISTENING means a local process is waiting for inbound connections on that port — if a " +
+        "service you expect is missing from this list entirely, it isn't running or isn't bound " +
+        "to that port at all. ESTABLISHED is an active, two-way connection — Foreign Address " +
+        "shows exactly who it's talking to.",
     },
     {
       id: "netstat-owner",
@@ -307,6 +357,10 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
         "tcp    LISTEN  0.0.0.0:22            0.0.0.0:*",
         "udp    UNCONN  0.0.0.0:68            0.0.0.0:*",
       ],
+      outputExplanation:
+        "LISTEN is TCP's \"waiting for a connection\" state. UNCONN for UDP doesn't mean broken — " +
+        'UDP is connectionless, so this is just its normal "bound to this port" state, the UDP ' +
+        "equivalent of LISTEN.",
     },
     {
       id: "tcpdump-interface",
@@ -458,6 +512,11 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
         "GigabitEthernet0/0     10.40.0.1       YES unset  up                    up",
         "GigabitEthernet0/1     unassigned      YES unset  administratively down down",
       ],
+      outputExplanation:
+        "Status and Protocol are two separate layers: Status is the physical/administrative " +
+        'state ("administratively down" means someone ran "shutdown" on it); Protocol is ' +
+        "Layer 2/3 — up/up is healthy, but up/down (status up, protocol down) usually means a " +
+        "cabling or Layer-2 problem even though the port itself isn't disabled.",
     },
     {
       id: "show-interfaces-status",
@@ -471,6 +530,11 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
         "Gi1/0/1                        connected    10         auto    auto  10/100/1000BaseTX",
         "Gi1/0/14                       notconnect   1          auto    auto  10/100/1000BaseTX",
       ],
+      outputExplanation:
+        "notconnect means no link detected at all (a cabling issue, not a config one) — " +
+        'different from "disabled" (administratively shut down) or "err-disabled" (the switch ' +
+        "shut it down itself, e.g. a port-security violation). The Vlan column shows the " +
+        'access VLAN, or "trunk" for a trunk port.',
     },
     {
       id: "show-vlan-brief",
@@ -486,6 +550,11 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
         "10   OFFICE                           active    Gi1/0/1",
         "40   WAREHOUSE                        active    Gi1/0/9, Gi1/0/10, Gi1/0/11",
       ],
+      outputExplanation:
+        "A port listed under the wrong VLAN here (or missing from the VLAN it should be in) is " +
+        'the single most common cause of "this device can\'t reach the rest of its own team" ' +
+        "PBQ tickets. Trunk ports never show up under any one VLAN — they carry all their " +
+        "allowed VLANs at once.",
     },
     {
       id: "show-mac-address-table",
@@ -500,6 +569,11 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
         "10      0011.2233.4401    DYNAMIC     Gi1/0/1",
         "40      0011.2233.4409    DYNAMIC     Gi1/0/9",
       ],
+      outputExplanation:
+        'This is ground truth for "which physical port is this device actually plugged into" — ' +
+        "more reliable than trusting a diagram, since it's learned live from real traffic. The " +
+        "VLAN column here is which VLAN that MAC was seen on, not necessarily the port's only " +
+        "VLAN if it's a trunk.",
     },
     {
       id: "show-cdp-neighbors",
@@ -530,6 +604,11 @@ export const commandTypingPracticeDrill: TypingDrillSet = {
         "S*   0.0.0.0/0 [1/0] via 203.0.113.1",
         "C    10.40.0.0/24 is directly connected, GigabitEthernet0/0",
       ],
+      outputExplanation:
+        "The leading letter is the route source: S = static (manually configured), C = " +
+        "directly connected (this router owns that interface's own subnet), the * marks which " +
+        "route is actually the gateway of last resort. [1/0] is administrative distance / " +
+        "metric — lower administrative distance wins when two sources claim the same route.",
     },
     {
       id: "switchport-access-vlan",

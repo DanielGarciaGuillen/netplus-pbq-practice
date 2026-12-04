@@ -105,13 +105,14 @@ export function useTypingDrillSession(drillSet: TypingDrillSet) {
   }
 
   const displayStep = steps[displayStepIndex];
+  // Has a recorded submission, right or wrong — distinct from "locked" below, since a wrong
+  // submission still shows feedback but must stay editable so the learner can just retype.
   const isDisplayStepAnswered = stepAnswers.length > displayStepIndex;
   const isQuestionComplete = currentQuestion ? stepAnswers.length >= steps.length : false;
   const displayStepSubmittedAnswer = isDisplayStepAnswered
     ? stepAnswers[displayStepIndex]
     : undefined;
   const isDisplayStepReferenceShown = stepReferenceShown[displayStepIndex] ?? false;
-  const canContinueToNextStep = isDisplayStepAnswered && displayStepIndex < steps.length - 1;
 
   // Per-step verdicts for the steps already answered — computed once here so the component
   // never has to re-import the grading module to render the completed-step history.
@@ -126,21 +127,27 @@ export function useTypingDrillSession(drillSet: TypingDrillSet) {
     [steps, stepAnswers],
   );
   const isDisplayStepCorrect = stepResults[displayStepIndex]?.isCorrect ?? false;
+  // Only a CORRECT answer locks the input — a wrong one stays editable so retyping doesn't
+  // require "Retry this question" just to fix one typo.
+  const isDisplayStepLocked = isDisplayStepAnswered && isDisplayStepCorrect;
+  const canContinueToNextStep = isDisplayStepLocked && displayStepIndex < steps.length - 1;
 
   const submitStep = useCallback(() => {
-    if (!currentQuestion || isQuestionComplete) return;
+    if (!currentQuestion || isDisplayStepLocked) return;
     if (draft.trim().length === 0) return;
     const questionId = currentQuestion.id;
     const submittedDraft = draft;
+    const stepIndex = displayStepIndex;
     setState((prevState) => {
       const existing = prevState.answers[questionId] ?? [];
-      return {
-        ...prevState,
-        answers: { ...prevState.answers, [questionId]: [...existing, submittedDraft] },
-      };
+      // Overwrite this step's slot rather than always appending — a retry after a wrong answer
+      // corrects the same step in place instead of pushing a new one.
+      const updated = [...existing];
+      updated[stepIndex] = submittedDraft;
+      return { ...prevState, answers: { ...prevState.answers, [questionId]: updated } };
     });
     setDraft("");
-  }, [currentQuestion, draft, isQuestionComplete]);
+  }, [currentQuestion, draft, displayStepIndex, isDisplayStepLocked]);
 
   const continueToNextStep = useCallback(() => {
     setDisplayStepIndex((i) => Math.min(i + 1, steps.length - 1));
@@ -226,6 +233,7 @@ export function useTypingDrillSession(drillSet: TypingDrillSet) {
     displayStepIndex,
     displayStep,
     isDisplayStepAnswered,
+    isDisplayStepLocked,
     isQuestionComplete,
     displayStepSubmittedAnswer,
     isDisplayStepCorrect,
