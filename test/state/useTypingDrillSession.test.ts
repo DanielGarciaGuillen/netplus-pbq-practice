@@ -112,6 +112,27 @@ describe("useTypingDrillSession", () => {
     expect(result.current.displayStepIndex).toBe(1);
   });
 
+  it("lets a wrong answer be corrected by retyping, without needing retryCurrent", ({ expect }) => {
+    expect.assertions(6);
+    const { result } = renderHook(() => useTypingDrillSession(drillSet));
+
+    act(() => result.current.setDraft("ping 1.1.1.1")); // wrong
+    act(() => result.current.submitStep());
+
+    expect(result.current.isDisplayStepAnswered).toBe(true);
+    expect(result.current.isDisplayStepCorrect).toBe(false);
+    expect(result.current.isDisplayStepLocked).toBe(false); // stays editable, not locked
+
+    act(() => result.current.setDraft("ping 8.8.8.8")); // retype directly, no retryCurrent
+    act(() => result.current.submitStep());
+
+    expect(result.current.isDisplayStepCorrect).toBe(true);
+    expect(result.current.isDisplayStepLocked).toBe(true);
+    // The question has exactly one step — the correction overwrote it in place rather than
+    // appending a second entry, so it now counts as correctly answered.
+    expect(result.current.score).toEqual({ correct: 1, answered: 1, total: 2 });
+  });
+
   it("retryCurrent clears only the current question's answers", ({ expect }) => {
     expect.assertions(3);
     const { result } = renderHook(() => useTypingDrillSession(drillSet));

@@ -1,5 +1,4 @@
 import clsx from "clsx";
-import { useState } from "react";
 
 import { CommandTypingDrill } from "@/components/CommandTypingDrill";
 import { DrillRunner } from "@/components/DrillRunner";
@@ -13,10 +12,10 @@ import { commandTypingPracticeDrill } from "@/drills/typing/commandTypingPractic
 import { vlsmExercise } from "@/exercises/vlsm/exercise";
 import type { ScenarioEntry } from "@/scenarios";
 import { scenarios } from "@/scenarios";
+import type { AppMode } from "@/state/useAppRoute";
+import { useAppRoute } from "@/state/useAppRoute";
 import { useDarkMode } from "@/state/useDarkMode";
 import { useScenarioSession } from "@/state/useScenarioSession";
-
-type AppMode = "scenarios" | "drills" | "typing" | "exercises";
 
 const PANEL =
   "rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900";
@@ -134,12 +133,15 @@ function DarkModeToggle({ isDark, onToggle }: { isDark: boolean; onToggle: () =>
 }
 
 export function App() {
-  const [mode, setMode] = useState<AppMode>("scenarios");
-  const [scenarioIndex, setScenarioIndex] = useState(0);
-  const [drillIndex, setDrillIndex] = useState(0);
+  const { route, navigate } = useAppRoute({
+    mode: "scenarios",
+    scenarioId: scenarios[0].scenario.id,
+    drillSetId: drillSets[0].id,
+  });
+  const mode: AppMode = route.mode;
   const { isDark, toggle: toggleDark } = useDarkMode();
-  const entry = scenarios[scenarioIndex];
-  const drillSet = drillSets[drillIndex];
+  const entry = scenarios.find((e) => e.scenario.id === route.scenarioId) ?? scenarios[0];
+  const drillSet = drillSets.find((d) => d.id === route.drillSetId) ?? drillSets[0];
 
   return (
     <main className="flex min-h-screen flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
@@ -148,29 +150,29 @@ export function App() {
           netplus-pbq-practice
         </h1>
         <nav className="ml-4 flex gap-2" aria-label="Practice mode">
-          <ModeTab active={mode === "scenarios"} onClick={() => setMode("scenarios")}>
+          <ModeTab active={mode === "scenarios"} onClick={() => navigate({ mode: "scenarios" })}>
             PBQ scenarios
           </ModeTab>
-          <ModeTab active={mode === "drills"} onClick={() => setMode("drills")}>
+          <ModeTab active={mode === "drills"} onClick={() => navigate({ mode: "drills" })}>
             Command drills
           </ModeTab>
-          <ModeTab active={mode === "typing"} onClick={() => setMode("typing")}>
+          <ModeTab active={mode === "typing"} onClick={() => navigate({ mode: "typing" })}>
             Command line drill
           </ModeTab>
-          <ModeTab active={mode === "exercises"} onClick={() => setMode("exercises")}>
+          <ModeTab active={mode === "exercises"} onClick={() => navigate({ mode: "exercises" })}>
             Exercises
           </ModeTab>
         </nav>
         {mode === "scenarios" ? (
           <nav className="flex flex-wrap gap-2" aria-label="Scenario selection">
-            {scenarios.map(({ scenario: s }, i) => (
+            {scenarios.map(({ scenario: s }) => (
               <button
                 key={s.id}
                 type="button"
-                onClick={() => setScenarioIndex(i)}
+                onClick={() => navigate({ scenarioId: s.id })}
                 className={clsx(
                   "rounded px-3 py-1 text-sm font-medium transition-colors",
-                  i === scenarioIndex ? TAB_ACTIVE_NEUTRAL : TAB_INACTIVE,
+                  s.id === entry.scenario.id ? TAB_ACTIVE_NEUTRAL : TAB_INACTIVE,
                 )}
               >
                 {s.title.split(" — ")[0]}
@@ -180,14 +182,14 @@ export function App() {
         ) : null}
         {mode === "drills" ? (
           <nav className="flex flex-wrap gap-2" aria-label="Drill set selection">
-            {drillSets.map((d, i) => (
+            {drillSets.map((d) => (
               <button
                 key={d.id}
                 type="button"
-                onClick={() => setDrillIndex(i)}
+                onClick={() => navigate({ drillSetId: d.id })}
                 className={clsx(
                   "rounded px-3 py-1 text-sm font-medium transition-colors",
-                  i === drillIndex ? TAB_ACTIVE_NEUTRAL : TAB_INACTIVE,
+                  d.id === drillSet.id ? TAB_ACTIVE_NEUTRAL : TAB_INACTIVE,
                 )}
               >
                 {d.title}

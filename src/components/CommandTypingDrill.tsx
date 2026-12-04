@@ -23,9 +23,7 @@ export function CommandTypingDrill({ drillSet }: CommandTypingDrillProps) {
 
   const lookupKey = currentQuestion ? `${currentQuestion.id}:${displayStepIndex}` : undefined;
   const shouldRunLiveLookup =
-    session.isDisplayStepAnswered &&
-    session.isDisplayStepCorrect &&
-    displayStep?.liveDnsQuery !== undefined;
+    session.isDisplayStepLocked && displayStep?.liveDnsQuery !== undefined;
   // Stale once the step changes — treated as "not started yet" until the effect below updates it.
   const liveLookup: LiveLookupState | null = lookupState?.key === lookupKey ? lookupState : null;
 
@@ -54,7 +52,7 @@ export function CommandTypingDrill({ drillSet }: CommandTypingDrillProps) {
   if (!currentQuestion || !displayStep) return null;
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "Enter" && !session.isDisplayStepAnswered) {
+    if (e.key === "Enter" && !session.isDisplayStepLocked) {
       e.preventDefault();
       session.submitStep();
     }
@@ -150,9 +148,9 @@ export function CommandTypingDrill({ drillSet }: CommandTypingDrillProps) {
             autoComplete="off"
             autoCapitalize="off"
             spellCheck={false}
-            disabled={session.isDisplayStepAnswered}
+            disabled={session.isDisplayStepLocked}
             value={
-              session.isDisplayStepAnswered
+              session.isDisplayStepLocked
                 ? (session.displayStepSubmittedAnswer ?? "")
                 : session.draft
             }
@@ -162,20 +160,23 @@ export function CommandTypingDrill({ drillSet }: CommandTypingDrillProps) {
             className="flex-1 bg-transparent text-slate-100 outline-none disabled:opacity-70"
           />
         </div>
-        {session.isDisplayStepAnswered &&
-        session.isDisplayStepCorrect &&
-        liveLookup?.status === "loading" ? (
+        {session.isDisplayStepLocked && liveLookup?.status === "loading" ? (
           <p className="mt-2 border-t border-slate-800 pt-2 text-xs text-slate-400">
             Looking up real DNS data…
           </p>
         ) : null}
-        {session.isDisplayStepAnswered && session.isDisplayStepCorrect && outputLines ? (
+        {session.isDisplayStepLocked && outputLines ? (
           <pre className="mt-2 whitespace-pre-wrap border-t border-slate-800 pt-2 text-xs text-slate-300">
             {outputLines.join("\n")}
           </pre>
         ) : null}
+        {session.isDisplayStepLocked && displayStep.outputExplanation ? (
+          <p className="mt-2 border-t border-slate-800 pt-2 text-xs text-slate-400">
+            {displayStep.outputExplanation}
+          </p>
+        ) : null}
       </div>
-      {session.isDisplayStepAnswered && session.isDisplayStepCorrect && displayStep.liveDnsQuery ? (
+      {session.isDisplayStepLocked && displayStep.liveDnsQuery ? (
         <p className="text-xs text-slate-500 dark:text-slate-400">
           {liveLookup?.status === "done"
             ? "Real, live DNS-over-HTTPS lookup — this is the one command here a browser can actually run for real."
@@ -191,7 +192,7 @@ export function CommandTypingDrill({ drillSet }: CommandTypingDrillProps) {
         </p>
       ) : null}
 
-      {!session.isDisplayStepAnswered ? (
+      {!session.isDisplayStepLocked ? (
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -212,7 +213,7 @@ export function CommandTypingDrill({ drillSet }: CommandTypingDrillProps) {
         </div>
       ) : null}
 
-      {!session.isDisplayStepAnswered && session.isDisplayStepReferenceShown ? (
+      {!session.isDisplayStepLocked && session.isDisplayStepReferenceShown ? (
         <p className="rounded bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
           {displayStep.explanation}
         </p>
